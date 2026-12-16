@@ -6,6 +6,7 @@ export type AdminService = {
   active: boolean;
   sort: number;
   image_version: number;
+  image_url: string | null;
 };
 
 export type BarberServiceRow = { barber_id: string; service_id: string; enabled: boolean; price_eur: number | null };

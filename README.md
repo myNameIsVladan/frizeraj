@@ -2,7 +2,7 @@
 
 Sajt za zakazivanje kod Frizeraj by Peja (Nikšić). Telefon na prvom mjestu: mušterija izabere dan, vrijeme, upiše ime i broj, i gotovo.
 
-- `/`: samo forma za zakazivanje (frizer, usluga iz padajućeg izbora sa slikama, dan, vrijeme, napomena); bez naloga vodi na prijavu
+- `/`: samo forma za zakazivanje (frizer i usluga iz padajućih izbora, usluge sa slikama, dan, vrijeme, napomena); bez naloga vodi na prijavu
 - `/prijava`: prijava ili pravljenje naloga (posle se vraća na izabrani termin)
 - `/profil`: podaci o nalogu, predstojeći termini i istorija (6 mjeseci) sa statusima, otkazivanje, podsjetnik u kalendar
 - `/admin`: Pejin panel (termini po danima, ručno zakazivanje, radno vrijeme, neradni dani)
@@ -22,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje).
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -65,7 +65,7 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
 - **Nalozi mušterija**: zakazivanje je samo za prijavljene (ime, prezime, mejl, telefon, lozinka; lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon, mejl, frizera i uslugu. Najviše 3 aktivna termina po nalogu.
 - **Frizeri**: Peja je podrazumijevani frizer. U adminu (tab Frizeri) Peja dodaje frizera i za svakog posebno podešava: ime i da li je na sajtu, trajanje termina, koje usluge radi i po kojoj cijeni, radno vrijeme i neradne dane. Sve se odmah vidi na sajtu: mušterija prvo bira frizera, pa vidi samo njegove usluge i cijene i njegove termine.
-- **Usluge**: spisak (Obično šišanje, Fade, Brada, Šišanje + brada) uređuje se u tabu Opšte: naziv, opšta cijena, aktivna ili ne, i referentna slika frizure. Slika se bira iz galerije telefona, smanji se u browseru i čuva u bazi. Mušterija bira uslugu iz padajućeg izbora sa slikama. Svi termini su iste dužine (osim što frizer može imati svoju).
+- **Usluge**: spisak (Obično šišanje, Fade, Brada, Šišanje + brada) uređuje se u tabu Opšte: naziv, opšta cijena, aktivna ili ne, i referentna slika frizure. Početne fotografije su besplatne (Unsplash licenca), u `public/usluge`, izvori u `public/usluge/IZVORI.md`. Peja ih može zamijeniti svojom: slika se bira iz galerije telefona, smanji se u browseru i čuva u bazi. Mušterija bira uslugu iz padajućeg izbora sa slikama. Svi termini su iste dužine (osim što frizer može imati svoju).
 - **Statusi termina** (profil mušterije): Zakazano, Završeno, Otkazano, Otkazao frizer, Nije došao. Istorija se čuva 6 mjeseci, starije se brišu same.
 - **Otkazivanje**: mušterija može sama do roka koji Peja podesi (podrazumijevano 2 h prije), termin se oslobađa, briše se iz Google kalendara i Peja dobija mejl i Telegram. Kasnije dugme nestaje i piše da pozove.
 - **Nizovi otkazivanja i nedolazaka**: blokiranje je uvijek ručno. Kad neko otkaže 2 puta zaredom (ili se 2 puta zaredom ne pojavi), Peja dobija mejl i Telegram upozorenje i sam odlučuje; nalog blokira u tabu Mušterije. Blokirani nalog ne može da zakazuje dok ga Peja ne odblokira. Granice se podešavaju u tabu Opšte, a dolazak prekida niz. Pejino otkazivanje se ne računa mušteriji u minus. Opciono `SITE_URL` u okruženju dodaje link ka adminu u upozorenjima.

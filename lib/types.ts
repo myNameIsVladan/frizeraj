@@ -28,6 +28,8 @@ export type Service = {
   sort: number;
   /** 0 = nema slike; raste sa svakom promjenom da browser povuče novu. */
   image_version: number;
+  /** Početna slika (statički fajl) dok nema otpremljene. */
+  image_url: string | null;
 };
 
 /** Usluga za jednog frizera: uključena ili ne, i sopstvena cijena. */

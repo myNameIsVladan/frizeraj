@@ -318,7 +318,7 @@ function seed(): Mem {
   return {
     settings: { ...DEFAULT_SETTINGS },
     barbers: [peja],
-    services: DEFAULT_SERVICES.map((name, i) => ({ id: randomUUID(), name, price_eur: null, active: true, sort: i + 1, image_version: 0 })),
+    services: DEFAULT_SERVICES.map((d, i) => ({ id: randomUUID(), name: d.name, price_eur: null, active: true, sort: i + 1, image_version: 0, image_url: d.image })),
     weekly: new Map([[peja.id, defaultWeekly(peja.id)]]),
     overrides: new Map(),
     bookings: [],
@@ -328,11 +328,11 @@ function seed(): Mem {
   };
 }
 
-const g = globalThis as unknown as { __frizerajMem4?: Mem };
+const g = globalThis as unknown as { __frizerajMem5?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    return (g.__frizerajMem4 ??= seed());
+    return (g.__frizerajMem5 ??= seed());
   }
 
   async getSettings() {
@@ -360,7 +360,7 @@ class MemoryStore implements Store {
     return this.m.services.filter((s) => all || s.active).sort((a, b) => a.sort - b.sort).map((s) => ({ ...s }));
   }
   async createService(s: { name: string; price_eur: number | null }) {
-    const row: Service = { id: randomUUID(), ...s, active: true, sort: this.m.services.length + 1, image_version: 0 };
+    const row: Service = { id: randomUUID(), ...s, active: true, sort: this.m.services.length + 1, image_version: 0, image_url: null };
     this.m.services.push(row);
     return { ...row };
   }

@@ -23,4 +23,9 @@ export function defaultWeekly(barberId: string): WeeklyHours[] {
   }));
 }
 
-export const DEFAULT_SERVICES = ["Obično šišanje", "Fade", "Brada", "Šišanje + brada"];
+export const DEFAULT_SERVICES: { name: string; image: string }[] = [
+  { name: "Obično šišanje", image: "/usluge/obicno-sisanje.jpg" },
+  { name: "Fade", image: "/usluge/fade.jpg" },
+  { name: "Brada", image: "/usluge/brada.jpg" },
+  { name: "Šišanje + brada", image: "/usluge/sisanje-brada.jpg" },
+];

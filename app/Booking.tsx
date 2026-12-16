@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { MON, WD_SHORT, dayLabel, dayParts, dayShort } from "@/lib/format";
+import Dropdown, { Avatar } from "./Dropdown";
 import ServicePicker, { type PickerService } from "./ServicePicker";
 
 type Barber = { id: string; name: string; services: PickerService[] };
@@ -252,16 +253,13 @@ export default function Booking(props: {
                 Ko te šiša
               </h2>
             </div>
-            <div className="chips" role="group" aria-label="Frizer">
-              {barbers.map((b) => (
-                <button key={b.id} className="chip-btn barber-chip" aria-pressed={b.id === barberId} onClick={() => setBarberId(b.id)}>
-                  <span className="avatar" aria-hidden>
-                    {b.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  {b.name}
-                </button>
-              ))}
-            </div>
+            <Dropdown
+              label="Frizer"
+              placeholder="Izaberi frizera"
+              value={barberId}
+              onChange={setBarberId}
+              items={barbers.map((b) => ({ id: b.id, label: b.name, thumb: (size) => <Avatar name={b.name} size={size} /> }))}
+            />
           </section>
         )}
 

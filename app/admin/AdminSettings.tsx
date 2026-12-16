@@ -215,10 +215,10 @@ function ServiceRow({ sv, say, onChange }: { sv: AdminService; say: (t: string) 
   return (
     <div className="item" style={{ flexWrap: "wrap", alignItems: "flex-start", opacity: active ? 1 : 0.65 }}>
       <div style={{ display: "grid", gap: 6, justifyItems: "center" }}>
-        <Thumb s={{ id: sv.id, name: sv.name, price: sv.price_eur, imageVersion: sv.image_version }} size={72} />
+        <Thumb s={{ id: sv.id, name: sv.name, price: sv.price_eur, imageVersion: sv.image_version, imageUrl: sv.image_url }} size={72} />
         <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
         <button className="linkbtn" onClick={() => file.current?.click()} disabled={uploading}>
-          {uploading ? "Šaljem…" : sv.image_version > 0 ? "Zamijeni" : "Dodaj sliku"}
+          {uploading ? "Šaljem…" : sv.image_version > 0 || sv.image_url ? "Zamijeni" : "Dodaj sliku"}
         </button>
         {sv.image_version > 0 && (
           <button className="linkbtn" onClick={removeImage}>

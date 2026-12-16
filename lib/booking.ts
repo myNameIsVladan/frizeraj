@@ -32,7 +32,13 @@ export async function barberName(id: string) {
   return list.find((b) => b.id === id)?.name;
 }
 
-export type BarberServiceView = { id: string; name: string; price: number | null; imageVersion: number };
+export type BarberServiceView = {
+  id: string;
+  name: string;
+  price: number | null;
+  imageVersion: number;
+  imageUrl: string | null;
+};
 
 /** Usluge koje frizer nudi: aktivne, uključene za njega, sa njegovom cijenom ako je ima. */
 export async function servicesForBarber(barberId: string): Promise<BarberServiceView[]> {
@@ -41,7 +47,7 @@ export async function servicesForBarber(barberId: string): Promise<BarberService
     .filter((s) => overrides.find((o) => o.service_id === s.id)?.enabled !== false)
     .map((s) => {
       const o = overrides.find((x) => x.service_id === s.id);
-      return { id: s.id, name: s.name, price: o?.price_eur ?? s.price_eur, imageVersion: s.image_version };
+      return { id: s.id, name: s.name, price: o?.price_eur ?? s.price_eur, imageVersion: s.image_version, imageUrl: s.image_url ?? null };
     });
 }
 

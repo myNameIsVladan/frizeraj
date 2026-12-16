@@ -223,6 +223,7 @@ textarea.input { min-height: 80px; resize: vertical; }
 .barber-chip { flex-direction: row; gap: 10px; padding-left: 8px; }
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--bordo); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 15px; }
 .chip-btn[aria-pressed="true"] .avatar { background: var(--bordo-svj); color: var(--kafa); }
+.avatar-lg { flex: none; border-radius: 50%; background: var(--bordo); color: #fff; display: grid; place-items: center; font-weight: 700; font-family: var(--f-serif), Georgia, serif; }
 .picker { position: relative; }
 .picker-btn {
   width: 100%; min-height: 62px; display: flex; align-items: center; gap: 12px; text-align: left;
