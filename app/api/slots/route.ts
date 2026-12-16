@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
     const d = await loadDay(day);
     // javno: samo vrijeme i da li je slobodno, bez podataka o mušterijama
     const slots = d.slots
-      .filter((s) => s.status !== "past")
+      .filter((s) => s.status !== "past" && Date.parse(s.startsAt) > Date.now())
       .map((s) => ({ time: s.time, status: s.status }));
     return NextResponse.json({ day, open: Boolean(d.hours), slots }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
