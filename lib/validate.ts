@@ -13,16 +13,31 @@ const note = z
 
 export const phoneRe = /^\+?[0-9][0-9 ()/-]{5,24}$/;
 
+// Ime, mejl i telefon dolaze iz naloga prijavljene mušterije, ne iz forme.
 export const webBookingSchema = z.object({
   day,
   time,
-  name: z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(80)),
-  phone: z
-    .string()
-    .transform(clean)
-    .pipe(z.string().regex(phoneRe, "Upiši ispravan broj telefona.")),
   note,
   website: z.string().max(0).optional(), // zamka za botove
+});
+
+const emailNorm = z.string().transform((s) => s.trim().toLowerCase());
+
+export const registerSchema = z.object({
+  first_name: z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(40, "Ime je predugo.")),
+  last_name: z.string().transform(clean).pipe(z.string().min(2, "Upiši prezime.").max(40, "Prezime je predugo.")),
+  email: emailNorm.pipe(z.email("Upiši ispravan mejl.").max(120, "Mejl je predug.")),
+  phone: z.string().transform(clean).pipe(z.string().regex(phoneRe, "Upiši ispravan broj telefona.")),
+  password: z
+    .string()
+    .min(8, "Lozinka mora imati najmanje 8 znakova.")
+    .max(72, "Lozinka je predugačka."),
+  website: z.string().max(0).optional(),
+});
+
+export const loginSchema = z.object({
+  email: emailNorm.pipe(z.string().min(3, "Upiši mejl.").max(120)),
+  password: z.string().min(1, "Upiši lozinku.").max(72),
 });
 
 export const adminBookingSchema = z.object({

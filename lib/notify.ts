@@ -31,6 +31,7 @@ export async function sendEmail(b: Booking, tz: string) {
       <h1 style="margin:8px 0 16px;font-size:24px">${esc(b.name)}</h1>
       <p style="margin:4px 0;font-size:16px"><b>${esc(d.when)}</b> (${d.range})</p>
       ${b.phone ? `<p style="margin:4px 0;font-size:16px">Telefon: <a href="tel:${esc(b.phone)}" style="color:#8A2338">${esc(b.phone)}</a></p>` : ""}
+      ${b.email ? `<p style="margin:4px 0;font-size:16px">Mejl: ${esc(b.email)}</p>` : ""}
       ${b.note ? `<p style="margin:12px 0 0;font-size:15px;color:#5a463c">Napomena: ${esc(b.note)}</p>` : ""}
     </div>
   </div>`;
@@ -61,6 +62,13 @@ export async function sendTelegram(text: string) {
   return "poslato";
 }
 
+export function telegramCancelled(b: Booking, tz: string) {
+  const d = describe(b, tz);
+  return [`❌ <b>Termin otkazan</b>`, `<b>${esc(b.name)}</b>`, `${esc(d.when)}`, b.phone ? `📞 ${esc(b.phone)}` : ""]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function telegramNew(b: Booking, tz: string) {
   const d = describe(b, tz);
   return [
@@ -68,6 +76,7 @@ export function telegramNew(b: Booking, tz: string) {
     `<b>${esc(b.name)}</b>`,
     `${esc(d.when)} (${d.range})`,
     b.phone ? `📞 ${esc(b.phone)}` : "",
+    b.email ? `✉️ ${esc(b.email)}` : "",
     b.note ? `📝 ${esc(b.note)}` : "",
   ]
     .filter(Boolean)
@@ -120,6 +129,7 @@ export async function gcalCreate(b: Booking, tz: string): Promise<string | null>
       summary: `✂ ${b.name}`,
       description: [
         b.phone ? `Telefon: ${b.phone}` : null,
+        b.email ? `Mejl: ${b.email}` : null,
         b.note ? `Napomena: ${b.note}` : null,
         b.source === "admin" ? "Unio ručno" : "Zakazano preko sajta",
       ]

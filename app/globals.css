@@ -173,6 +173,17 @@ textarea.input { min-height: 80px; resize: vertical; }
   .brand-name { font-size: 56px; }
 }
 
+/* ---------- Nalog mušterije ---------- */
+.userbar { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; flex-wrap: wrap; }
+.userbar span { color: var(--linija); }
+.userbar button { background: transparent; border: 1px solid #6d5649; color: var(--krem); border-radius: 99px; padding: 6px 14px; min-height: 34px; font-size: 13px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--krem-2); border: 1.5px solid var(--linija); border-radius: 12px; padding: 3px; margin-bottom: 16px; }
+.seg button { border: 0; background: transparent; border-radius: 9px; min-height: 42px; font-weight: 600; font-size: 15px; color: var(--kafa-3); }
+.seg button[aria-selected="true"] { background: var(--kafa); color: var(--krem); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.who { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; background: var(--papir); border: 1.5px solid var(--linija); border-radius: var(--r); padding: 12px 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.ok-msg { background: #e2efdf; color: #264a2c; border: 1px solid #b7d3b2; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; font-size: 15px; }
+
 /* ================= ADMIN ================= */
 .adm { min-height: 100dvh; background: var(--krem); padding-bottom: calc(84px + var(--safe-b)); }
 .adm-top {

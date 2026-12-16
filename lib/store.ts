@@ -2,11 +2,17 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { config, isDemo } from "./config";
-import type { Booking, DayOverride, NewBooking, Settings, WeeklyHours } from "./types";
+import type { Booking, Customer, DayOverride, NewBooking, NewCustomer, Settings, WeeklyHours } from "./types";
 
 export class SlotTakenError extends Error {
   constructor() {
     super("Termin je već zauzet.");
+  }
+}
+
+export class EmailTakenError extends Error {
+  constructor() {
+    super("Nalog sa tim mejlom već postoji.");
   }
 }
 
@@ -24,6 +30,11 @@ export interface Store {
   createBooking(b: NewBooking): Promise<Booking>;
   cancelBooking(id: string): Promise<Booking | null>;
   setGcalEventId(id: string, eventId: string): Promise<void>;
+  createCustomer(c: NewCustomer): Promise<Customer>;
+  getCustomerByEmail(email: string): Promise<Customer | null>;
+  getCustomerById(id: string): Promise<Customer | null>;
+  /** Potvrđeni termini mušterije koji se ne završavaju prije fromIso. */
+  getCustomerBookings(customerId: string, fromIso: string): Promise<Booking[]>;
 }
 
 /* ---------------- Supabase ---------------- */
@@ -97,6 +108,33 @@ class SupabaseStore implements Store {
   async setGcalEventId(id: string, eventId: string) {
     this.ok(await this.db.from("bookings").update({ gcal_event_id: eventId }).eq("id", id));
   }
+  async createCustomer(c: NewCustomer) {
+    const r = await this.db.from("customers").insert(c).select("*").single();
+    if (r.error) {
+      if (r.error.code === "23505") throw new EmailTakenError();
+      throw new Error(r.error.message);
+    }
+    return r.data as Customer;
+  }
+  async getCustomerByEmail(email: string) {
+    const r = await this.db.from("customers").select("*").ilike("email", email.replace(/[%_]/g, "\\$&")).maybeSingle();
+    return this.ok(r) as Customer | null;
+  }
+  async getCustomerById(id: string) {
+    const r = await this.db.from("customers").select("*").eq("id", id).maybeSingle();
+    return this.ok(r) as Customer | null;
+  }
+  async getCustomerBookings(customerId: string, fromIso: string) {
+    return this.ok(
+      await this.db
+        .from("bookings")
+        .select("*")
+        .eq("customer_id", customerId)
+        .eq("status", "confirmed")
+        .gte("ends_at", fromIso)
+        .order("starts_at"),
+    ) as Booking[];
+  }
 }
 
 /* ---------------- Demo (memorija) ---------------- */
@@ -106,6 +144,7 @@ type Mem = {
   weekly: WeeklyHours[];
   overrides: Map<string, DayOverride>;
   bookings: Booking[];
+  customers: Customer[];
 };
 
 function seed(): Mem {
@@ -122,6 +161,7 @@ function seed(): Mem {
     weekly,
     overrides: new Map(),
     bookings: [],
+    customers: [],
   };
 }
 
@@ -129,7 +169,9 @@ const g = globalThis as unknown as { __frizerajMem?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    return (g.__frizerajMem ??= seed());
+    const m = (g.__frizerajMem ??= seed());
+    m.customers ??= []; // memorija sačuvana prije dodavanja naloga (samo lokalni dev)
+    return m;
   }
   async getSettings() {
     return { ...this.m.settings };
@@ -174,6 +216,8 @@ class MemoryStore implements Store {
     const row: Booking = {
       ...b,
       id: randomUUID(),
+      customer_id: b.customer_id ?? null,
+      email: b.email ?? null,
       status: "confirmed",
       gcal_event_id: null,
       created_at: new Date().toISOString(),
@@ -190,6 +234,26 @@ class MemoryStore implements Store {
   async setGcalEventId(id: string, eventId: string) {
     const b = this.m.bookings.find((x) => x.id === id);
     if (b) b.gcal_event_id = eventId;
+  }
+  async createCustomer(c: NewCustomer) {
+    if (this.m.customers.some((x) => x.email.toLowerCase() === c.email.toLowerCase())) throw new EmailTakenError();
+    const row: Customer = { ...c, id: randomUUID(), created_at: new Date().toISOString() };
+    this.m.customers.push(row);
+    return { ...row };
+  }
+  async getCustomerByEmail(email: string) {
+    const c = this.m.customers.find((x) => x.email.toLowerCase() === email.toLowerCase());
+    return c ? { ...c } : null;
+  }
+  async getCustomerById(id: string) {
+    const c = this.m.customers.find((x) => x.id === id);
+    return c ? { ...c } : null;
+  }
+  async getCustomerBookings(customerId: string, fromIso: string) {
+    const f = Date.parse(fromIso);
+    return this.m.bookings
+      .filter((b) => b.customer_id === customerId && b.status === "confirmed" && Date.parse(b.ends_at) >= f)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   }
 }
 

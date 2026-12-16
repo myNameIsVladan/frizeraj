@@ -11,6 +11,7 @@ type AdminBooking = {
   id: string;
   name: string;
   phone: string | null;
+  email?: string | null;
   note: string | null;
   source: "web" | "admin";
   time: string;
@@ -280,6 +281,7 @@ function DayTab(props: {
                     <a href={`tel:${it.b.phone.replace(/\s/g, "")}`}>{it.b.phone}</a>
                   </div>
                 )}
+                {it.b.email && <div className="item-meta">{it.b.email}</div>}
                 {it.b.note && <div className="item-meta">„{it.b.note}“</div>}
                 <span className={`chip ${it.b.source === "web" ? "chip-b" : ""}`}>{it.b.source === "web" ? "sajt" : "ručno"}</span>
               </div>

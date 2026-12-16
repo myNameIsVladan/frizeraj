@@ -32,10 +32,29 @@ export type Booking = {
   source: "web" | "admin";
   status: "confirmed" | "cancelled";
   gcal_event_id: string | null;
+  customer_id: string | null;
+  email: string | null;
   created_at: string;
 };
 
+export type Customer = {
+  id: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  phone: string;
+  password_hash: string;
+  created_at: string;
+};
+
+/** Podaci o mušteriji koji smiju do browsera (bez hasha lozinke). */
+export type PublicCustomer = Pick<Customer, "id" | "first_name" | "last_name" | "email" | "phone">;
+
+export type NewCustomer = Pick<Customer, "first_name" | "last_name" | "email" | "phone" | "password_hash">;
+
 export type NewBooking = {
+  customer_id?: string | null;
+  email?: string | null;
   starts_at: string;
   ends_at: string;
   name: string;

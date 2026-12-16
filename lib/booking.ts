@@ -3,7 +3,10 @@ import { computeSlots, hoursForDay, overlaps } from "./slots";
 import { store } from "./store";
 import { gcalCreate, gcalDelete, sendEmail, sendTelegram, telegramNew } from "./notify";
 import { addDays, todayIn, weekdayOf, zonedToUtc } from "./time";
-import type { Booking, NewBooking } from "./types";
+import type { Booking, Customer, NewBooking } from "./types";
+
+/** Najviše aktivnih (budućih) termina po nalogu, da neko ne zauzme pola kalendara. */
+export const MAX_ACTIVE_BOOKINGS = 3;
 
 export function dayRange(day: string, tz: string) {
   return {
@@ -91,15 +94,17 @@ export async function cancel(id: string) {
 
 export type CreateResult =
   | { ok: true; booking: Booking }
-  | { ok: false; code: "taken" | "closed" | "overlap"; conflicts?: Booking[] };
+  | { ok: false; code: "taken" | "closed" | "overlap" | "limit"; conflicts?: Booking[] };
 
 export async function createWebBooking(input: {
   day: string;
   time: string;
-  name: string;
-  phone: string;
   note: string | null;
+  customer: Customer;
 }): Promise<CreateResult> {
+  const { customer } = input;
+  const active = await store().getCustomerBookings(customer.id, new Date().toISOString());
+  if (active.length >= MAX_ACTIVE_BOOKINGS) return { ok: false, code: "limit" };
   const d = await loadDay(input.day);
   const slot = d.slots.find((x) => x.time === input.time);
   if (!slot) return { ok: false, code: "closed" };
@@ -107,8 +112,10 @@ export async function createWebBooking(input: {
   const booking = await store().createBooking({
     starts_at: slot.startsAt,
     ends_at: slot.endsAt,
-    name: input.name,
-    phone: input.phone,
+    name: `${customer.first_name} ${customer.last_name}`,
+    phone: customer.phone,
+    email: customer.email,
+    customer_id: customer.id,
     note: input.note,
     source: "web",
   });

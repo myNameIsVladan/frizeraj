@@ -20,7 +20,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → nalijepi i pokreni `supabase/migrations/0001_init.sql`.
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -61,6 +61,7 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Radno vrijeme** po danima u sedmici, sa pauzom; dužina termina (npr. 30 min), koliko unaprijed i koliko najkasnije može da se zakaže.
 - **Izuzeci za datum**: neradni dan (praznik, odmor) ili drugačije radno vrijeme. Tako se dodaju i dodatni termini (npr. radi duže u petak).
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
+- **Nalozi mušterija**: zakazivanje je samo za prijavljene. Nalog se pravi sa imenom, prezimenom, mejlom, telefonom i lozinkom (lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon i mejl. Mušterija ima „Moji termini“ i može da otkaže svoj budući termin (Peja dobija Telegram poruku). Najviše 3 aktivna termina po nalogu.
 - **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
 - Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
 - Mušterija posle zakazivanja može da doda termin u svoj kalendar (.ics), a ime i broj se pamte na njenom telefonu za sljedeći put.
