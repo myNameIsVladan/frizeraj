@@ -64,7 +64,7 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Nalozi mušterija**: zakazivanje je samo za prijavljene. Nalog se pravi sa imenom, prezimenom, mejlom, telefonom i lozinkom (lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon i mejl. Mušterija ima „Moji termini“ i može da otkaže svoj budući termin (Peja dobija Telegram poruku). Najviše 3 aktivna termina po nalogu.
 - **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
 - Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
-- Mušterija posle zakazivanja može da doda termin u svoj kalendar (.ics), a ime i broj se pamte na njenom telefonu za sljedeći put.
+- Mušterija posle zakazivanja može da doda termin u svoj kalendar (.ics), a podaci su već u nalogu pa se sljedeći put samo prijavi.
 
 ## Provjere
 
