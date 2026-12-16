@@ -6,7 +6,7 @@ export const DEFAULT_SETTINGS: Settings = {
   min_notice_minutes: 60,
   timezone: "Europe/Podgorica",
   cancel_notice_minutes: 120,
-  noshow_block_after: 2,
+  noshow_flag_after: 2,
   cancel_flag_after: 2,
 };
 
@@ -23,4 +23,4 @@ export function defaultWeekly(barberId: string): WeeklyHours[] {
   }));
 }
 
-export const DEFAULT_SERVICES = ["Šišanje", "Fade", "Brada", "Šišanje + brada"];
+export const DEFAULT_SERVICES = ["Obično šišanje", "Fade", "Brada", "Šišanje + brada"];

@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { MON, WD_SHORT, dayLabel, dayParts, dayShort } from "@/lib/format";
+import ServicePicker, { type PickerService } from "./ServicePicker";
 
-type Barber = { id: string; name: string };
-type Svc = { id: string; name: string; price: number | null };
+type Barber = { id: string; name: string; services: PickerService[] };
 type Day = { day: string; weekday: number; open: boolean; free: number };
 type Slot = { time: string; status: "free" | "taken" };
 type Me = { id: string; first_name: string; last_name: string; blocked: boolean } | null | undefined;
@@ -20,11 +20,9 @@ export default function Booking(props: {
   address: string;
   phone: string;
   barbers: Barber[];
-  services: Svc[];
 }) {
-  const { siteName, address, phone, barbers, services } = props;
+  const { siteName, address, phone, barbers } = props;
   const router = useRouter();
-  const multiBarber = barbers.length > 1;
 
   const [me, setMe] = useState<Me>(undefined); // undefined = učitava se
   const [barberId, setBarberId] = useState(barbers[0]?.id ?? "");
@@ -40,6 +38,9 @@ export default function Booking(props: {
   const [done, setDone] = useState<Done | null>(null);
   const restored = useRef<{ day?: string; time?: string } | null>(null);
 
+  const barber = barbers.find((b) => b.id === barberId) ?? null;
+  const services = barber?.services ?? [];
+
   // nacrt sačuvan prije odlaska na prijavu
   useEffect(() => {
     try {
@@ -48,11 +49,17 @@ export default function Booking(props: {
       sessionStorage.removeItem(DRAFT);
       const d = JSON.parse(raw);
       if (d.barberId && barbers.some((b) => b.id === d.barberId)) setBarberId(d.barberId);
-      if (d.serviceId && services.some((s) => s.id === d.serviceId)) setServiceId(d.serviceId);
+      const bb = barbers.find((b) => b.id === d.barberId);
+      if (d.serviceId && bb?.services.some((s) => s.id === d.serviceId)) setServiceId(d.serviceId);
       if (typeof d.note === "string") setNote(d.note);
       restored.current = { day: d.day, time: d.time };
     } catch {}
-  }, [barbers, services]);
+  }, [barbers]);
+
+  // drugi frizer može imati drugačiji spisak usluga
+  useEffect(() => {
+    if (serviceId && !services.some((s) => s.id === serviceId)) setServiceId(null);
+  }, [services, serviceId]);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -109,7 +116,6 @@ export default function Booking(props: {
   }, [day, loadSlots]);
 
   const svc = services.find((s) => s.id === serviceId) ?? null;
-  const barber = barbers.find((b) => b.id === barberId) ?? null;
   const needService = services.length > 0;
   const ready = Boolean(day && time && (!needService || serviceId));
 
@@ -145,7 +151,7 @@ export default function Booking(props: {
         }
         return;
       }
-      setDone({ id: j.id, day, time, startsAt: j.startsAt, endsAt: j.endsAt, service: svc?.name ?? null, barber: multiBarber ? barber?.name ?? null : null });
+      setDone({ id: j.id, day, time, startsAt: j.startsAt, endsAt: j.endsAt, service: svc?.name ?? null, barber: barber?.name ?? null });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setErr("Nema veze sa internetom. Pokušaj ponovo.");
@@ -238,7 +244,7 @@ export default function Booking(props: {
       <main className="wrap">
         <h1 className="page-t">Zakaži termin</h1>
 
-        {multiBarber && (
+        {barbers.length > 0 && (
           <section className="step" aria-labelledby="s-barber">
             <div className="step-h">
               <span className="step-n">{num()}</span>
@@ -248,7 +254,10 @@ export default function Booking(props: {
             </div>
             <div className="chips" role="group" aria-label="Frizer">
               {barbers.map((b) => (
-                <button key={b.id} className="chip-btn" aria-pressed={b.id === barberId} onClick={() => setBarberId(b.id)}>
+                <button key={b.id} className="chip-btn barber-chip" aria-pressed={b.id === barberId} onClick={() => setBarberId(b.id)}>
+                  <span className="avatar" aria-hidden>
+                    {b.name.slice(0, 1).toUpperCase()}
+                  </span>
                   {b.name}
                 </button>
               ))}
@@ -264,14 +273,7 @@ export default function Booking(props: {
                 Šta radimo
               </h2>
             </div>
-            <div className="chips" role="group" aria-label="Usluga">
-              {services.map((s) => (
-                <button key={s.id} className="chip-btn" aria-pressed={s.id === serviceId} onClick={() => setServiceId(s.id)}>
-                  {s.name}
-                  {s.price !== null && <small>{s.price % 1 === 0 ? s.price : s.price.toFixed(2)} €</small>}
-                </button>
-              ))}
-            </div>
+            <ServicePicker services={services} value={serviceId} onChange={setServiceId} />
           </section>
         )}
 
@@ -387,7 +389,7 @@ export default function Booking(props: {
         <div className="bar-in">
           <p className="bar-hint">
             {ready && day
-              ? `${dayShort(day)} u ${time}${svc ? ` · ${svc.name}` : ""}${multiBarber && barber ? ` · ${barber.name}` : ""}`
+              ? `${dayShort(day)} u ${time}${svc ? ` · ${svc.name}` : ""}${barber ? ` · ${barber.name}` : ""}`
               : needService && !serviceId
                 ? "Izaberi uslugu, dan i vrijeme"
                 : "Izaberi dan i vrijeme"}

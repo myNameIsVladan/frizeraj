@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { addDaysLocal, dayLabel, todayLocal } from "@/lib/format";
 import AdminCustomers from "./AdminCustomers";
-import AdminSchedule from "./AdminSchedule";
-import { api, type AdminBarber, type AdminService } from "./adminApi";
+import AdminBarbers from "./AdminBarbers";
+import AdminSettings from "./AdminSettings";
+import { api, euro, type AdminBarber, type AdminService } from "./adminApi";
 
 /* ---------------- tipovi ---------------- */
 
@@ -19,6 +20,7 @@ type AdminBooking = {
   source: "web" | "admin";
   status: "confirmed" | "no_show";
   service_name: string | null;
+  service_price: number | null;
   customer_id: string | null;
   time: string;
   endTime: string;
@@ -36,7 +38,7 @@ type DayData = {
   flags: Record<string, Flag>;
 };
 
-type Tab = "dan" | "novi" | "musterije" | "raspored";
+type Tab = "dan" | "novi" | "musterije" | "frizeri" | "opste";
 
 export default function AdminApp({ siteName }: { siteName: string }) {
   const [tab, setTab] = useState<Tab>("dan");
@@ -122,9 +124,10 @@ export default function AdminApp({ siteName }: { siteName: string }) {
           </div>
         )}
         {tab === "musterije" && <AdminCustomers say={say} />}
-        {tab === "raspored" && barberId && (
-          <AdminSchedule barberId={barberId} setBarberId={setBarberId} say={say} onMetaChange={loadMeta} />
+        {tab === "frizeri" && barberId && (
+          <AdminBarbers barberId={barberId} setBarberId={setBarberId} say={say} onMetaChange={loadMeta} />
         )}
+        {tab === "opste" && <AdminSettings say={say} onMetaChange={loadMeta} />}
       </main>
 
       <nav className="tabs" aria-label="Meni">
@@ -133,7 +136,8 @@ export default function AdminApp({ siteName }: { siteName: string }) {
             ["dan", "◷", "Termini"],
             ["novi", "＋", "Zakaži"],
             ["musterije", "☺", "Mušterije"],
-            ["raspored", "⚙", "Raspored"],
+            ["frizeri", "✂", "Frizeri"],
+            ["opste", "⚙", "Opšte"],
           ] as const
         ).map(([k, ico, label]) => (
           <button key={k} className="tab" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
@@ -221,12 +225,12 @@ function DayTab(props: {
   }
 
   async function setNoShow(b: AdminBooking, noShow: boolean) {
-    const r = await api<{ error?: string; blocked?: boolean }>("/api/admin/bookings", {
+    const r = await api<{ error?: string; flagged?: boolean }>("/api/admin/bookings", {
       method: "PATCH",
       body: JSON.stringify({ id: b.id, status: noShow ? "no_show" : "confirmed" }),
     });
     if (!r.ok) say(r.data.error || "Greška.");
-    else if (r.data.blocked) say("Označeno. Nalog je blokiran zbog nedolazaka zaredom.");
+    else if (r.data.flagged) say("Označeno. Nije došao više puta zaredom: poslato ti je upozorenje, blokiraš u tabu Mušterije.");
     else say(noShow ? "Označeno: nije došao." : "Oznaka poništena.");
     refresh();
   }
@@ -318,7 +322,12 @@ function DayTab(props: {
               </div>
               <div className="item-b">
                 <div className="item-name">{b.name}</div>
-                {b.service_name && <div className="item-meta">{b.service_name}</div>}
+                {b.service_name && (
+                  <div className="item-meta">
+                    {b.service_name}
+                    {b.service_price !== null && ` · ${euro(b.service_price)}`}
+                  </div>
+                )}
                 {b.phone && (
                   <div className="item-meta">
                     <a href={`tel:${b.phone.replace(/\s/g, "")}`}>{b.phone}</a>

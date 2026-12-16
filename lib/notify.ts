@@ -34,6 +34,12 @@ export function bookingLines(b: Booking, tz: string, barberName?: string) {
   ].filter(Boolean);
 }
 
+/** Link do admin panela u obavještenjima, ako je postavljen SITE_URL (npr. https://frizeraj.com). */
+export const adminLinkLine = () => {
+  const u = (process.env.SITE_URL || "").trim().replace(/\/$/, "");
+  return u ? `Admin: ${u}/admin` : "";
+};
+
 /* ---------- Obavještenje Peji: mejl + Telegram ---------- */
 
 export type Notice = { subject: string; title: string; lines: string[] };

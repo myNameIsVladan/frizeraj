@@ -190,7 +190,7 @@ export default function ProfileApp({ siteName, address, phone }: { siteName: str
               <div className="item-b">
                 <div className="item-name">{dayLabel(b.day)}</div>
                 <div className="item-meta">
-                  {[b.service, b.barber].filter(Boolean).join(" · ") || "Šišanje"}
+                  {[b.service, b.barber].filter(Boolean).join(" · ") || "Obično šišanje"}
                 </div>
                 {b.note && <div className="item-meta">„{b.note}“</div>}
                 <span className={`status st-${b.status}`}>{STATUS_LABEL[b.status]}</span>

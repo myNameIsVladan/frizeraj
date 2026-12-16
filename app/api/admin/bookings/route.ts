@@ -50,12 +50,12 @@ export async function DELETE(req: NextRequest) {
   return NextResponse.json({ ok: true });
 }
 
-/** Označi nedolazak ili ga poništi. Nakon niza nedolazaka nalog se automatski blokira. */
+/** Označi nedolazak ili ga poništi. Posle niza nedolazaka Peja dobija upozorenje; blokira ručno. */
 export async function PATCH(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const p = statusSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
   const r = await markNoShow(p.data.id, p.data.status === "no_show");
   if (!r.booking) return NextResponse.json({ error: "Termin nije pronađen." }, { status: 404 });
-  return NextResponse.json({ ok: true, blocked: r.blocked });
+  return NextResponse.json({ ok: true, flagged: r.flagged });
 }

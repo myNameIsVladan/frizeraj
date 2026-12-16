@@ -77,16 +77,9 @@ const hhmmOrNull = z
   .transform((v) => v || null)
   .refine((v) => v === null || isTime(v));
 
+/** Sedmično radno vrijeme jednog frizera. */
 export const scheduleSchema = z.object({
   barberId: id,
-  settings: z.object({
-    slot_minutes: z.coerce.number().int().min(10).max(180),
-    horizon_days: z.coerce.number().int().min(1).max(120),
-    min_notice_minutes: z.coerce.number().int().min(0).max(2880),
-    cancel_notice_minutes: z.coerce.number().int().min(0).max(10080),
-    noshow_block_after: z.coerce.number().int().min(0).max(10),
-    cancel_flag_after: z.coerce.number().int().min(0).max(10),
-  }),
   weekly: z
     .array(
       z.object({
@@ -99,6 +92,18 @@ export const scheduleSchema = z.object({
       }),
     )
     .length(7),
+});
+
+/** Opšta pravila salona. */
+export const settingsSchema = z.object({
+  settings: z.object({
+    slot_minutes: z.coerce.number().int().min(10).max(180),
+    horizon_days: z.coerce.number().int().min(1).max(120),
+    min_notice_minutes: z.coerce.number().int().min(0).max(2880),
+    cancel_notice_minutes: z.coerce.number().int().min(0).max(10080),
+    noshow_flag_after: z.coerce.number().int().min(0).max(10),
+    cancel_flag_after: z.coerce.number().int().min(0).max(10),
+  }),
 });
 
 export const overrideSchema = z.object({
@@ -121,6 +126,25 @@ export const barberSchema = z.object({
   id: id.optional(),
   name: z.string().transform(clean).pipe(z.string().min(2, "Ime je prekratko.").max(40, "Ime je predugo.")),
   active: z.boolean().optional(),
+  /** Trajanje termina ovog frizera u minutama; null = opšte podešavanje. */
+  slot_minutes: z.number().int().min(10).max(180).nullable().optional(),
+});
+
+/** Usluga za jednog frizera: uključena i sopstvena cijena (null = opšta). */
+export const barberServiceSchema = z.object({
+  barberId: id,
+  serviceId: id,
+  enabled: z.boolean(),
+  price_eur: z.number().min(0, "Cijena ne može biti negativna.").max(999).nullable(),
+});
+
+/** Referentna slika usluge: JPEG ili WebP, smanjena u browseru prije slanja. */
+export const imageSchema = z.object({
+  id,
+  data: z
+    .string()
+    .regex(/^data:image\/(jpeg|webp);base64,[A-Za-z0-9+/=]+$/, "Slika mora biti JPEG ili WebP.")
+    .max(450_000, "Slika je prevelika."),
 });
 
 export const blockSchema = z.object({

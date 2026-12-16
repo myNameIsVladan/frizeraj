@@ -5,8 +5,8 @@ export type Settings = {
   timezone: string;
   /** Do koliko minuta prije termina mušterija može sama da otkaže. */
   cancel_notice_minutes: number;
-  /** Poslije koliko nedolazaka zaredom se nalog automatski blokira (0 = isključeno). */
-  noshow_block_after: number;
+  /** Poslije koliko nedolazaka zaredom Peja dobija upozorenje (0 = isključeno). Blokiranje je uvijek ručno. */
+  noshow_flag_after: number;
   /** Poslije koliko otkazivanja zaredom Peja dobija upozorenje (0 = isključeno). */
   cancel_flag_after: number;
 };
@@ -16,6 +16,8 @@ export type Barber = {
   name: string;
   active: boolean;
   sort: number;
+  /** Trajanje termina ovog frizera; null = opšte podešavanje. */
+  slot_minutes: number | null;
 };
 
 export type Service = {
@@ -24,6 +26,16 @@ export type Service = {
   price_eur: number | null;
   active: boolean;
   sort: number;
+  /** 0 = nema slike; raste sa svakom promjenom da browser povuče novu. */
+  image_version: number;
+};
+
+/** Usluga za jednog frizera: uključena ili ne, i sopstvena cijena. */
+export type BarberService = {
+  barber_id: string;
+  service_id: string;
+  enabled: boolean;
+  price_eur: number | null;
 };
 
 export type WeeklyHours = {
@@ -59,6 +71,7 @@ export type Booking = {
   status: BookingStatus;
   service_id: string | null;
   service_name: string | null;
+  service_price: number | null;
   cancelled_by: "customer" | "admin" | null;
   cancelled_at: string | null;
   gcal_event_id: string | null;
@@ -92,6 +105,7 @@ export type NewBooking = {
   barber_id: string;
   service_id?: string | null;
   service_name?: string | null;
+  service_price?: number | null;
   customer_id?: string | null;
   email?: string | null;
   starts_at: string;

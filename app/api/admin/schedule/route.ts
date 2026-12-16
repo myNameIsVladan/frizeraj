@@ -15,6 +15,7 @@ async function barberOrFirst(id: string | null) {
   return all.find((b) => b.id === id) ?? all.find((b) => b.active) ?? all[0] ?? null;
 }
 
+/** Sve što admin treba za jednog frizera: radno vrijeme, izuzeci, njegove usluge i cijene. */
 export async function GET(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const s = store();
@@ -22,14 +23,16 @@ export async function GET(req: NextRequest) {
   const barber = await barberOrFirst(req.nextUrl.searchParams.get("barber"));
   if (!barber) return NextResponse.json({ error: "Nema frizera." }, { status: 404 });
   const today = todayIn(settings.timezone);
-  const [weekly, overrides] = await Promise.all([
+  const [weekly, overrides, barberServices] = await Promise.all([
     s.getWeekly(barber.id),
     s.getOverrides(barber.id, today, addDays(today, 365)),
+    s.getBarberServices(barber.id),
   ]);
   return NextResponse.json({
     settings,
     barbers,
     services,
+    barberServices,
     barberId: barber.id,
     weekly: weekly.map((w) => ({
       ...w,
@@ -44,7 +47,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-/** Sedmični raspored frizera i opšta podešavanja. */
+/** Sedmično radno vrijeme jednog frizera. */
 export async function PUT(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const p = scheduleSchema.safeParse(await req.json().catch(() => null));
@@ -57,7 +60,6 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Pauza mora imati i početak i kraj." }, { status: 400 });
     }
   }
-  await store().saveSettings(p.data.settings);
   await store().saveWeekly(p.data.barberId, p.data.weekly.map((w) => ({ ...w })));
   return NextResponse.json({ ok: true });
 }

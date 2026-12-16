@@ -22,5 +22,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true });
   }
   const created = await store().createBarber(data.name);
+  if (data.slot_minutes) await store().updateBarber(created.id, { slot_minutes: data.slot_minutes });
   return NextResponse.json({ ok: true, barber: created });
 }

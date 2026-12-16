@@ -1,10 +1,10 @@
 import "server-only";
 import { computeSlots, hoursForDay, overlaps } from "./slots";
 import { store } from "./store";
-import { bookingLines, gcalCreate, gcalDelete, notifyPeja } from "./notify";
+import { adminLinkLine, bookingLines, gcalCreate, gcalDelete, notifyPeja } from "./notify";
 import { computeStreaks } from "./streaks";
 import { addDays, todayIn, weekdayOf, zonedToUtc } from "./time";
-import type { Barber, Booking, Customer, NewBooking, Service } from "./types";
+import type { Barber, Booking, Customer, NewBooking } from "./types";
 
 /** Najviše aktivnih (budućih) termina po nalogu, da neko ne zauzme pola kalendara. */
 export const MAX_ACTIVE_BOOKINGS = 3;
@@ -32,6 +32,25 @@ export async function barberName(id: string) {
   return list.find((b) => b.id === id)?.name;
 }
 
+export type BarberServiceView = { id: string; name: string; price: number | null; imageVersion: number };
+
+/** Usluge koje frizer nudi: aktivne, uključene za njega, sa njegovom cijenom ako je ima. */
+export async function servicesForBarber(barberId: string): Promise<BarberServiceView[]> {
+  const [services, overrides] = await Promise.all([store().getServices(false), store().getBarberServices(barberId)]);
+  return services
+    .filter((s) => overrides.find((o) => o.service_id === s.id)?.enabled !== false)
+    .map((s) => {
+      const o = overrides.find((x) => x.service_id === s.id);
+      return { id: s.id, name: s.name, price: o?.price_eur ?? s.price_eur, imageVersion: s.image_version };
+    });
+}
+
+/** Trajanje termina: sopstveno za frizera ako ga ima, inače opšte. */
+async function slotMinutesFor(barberId: string, fallback: number) {
+  const b = (await store().getBarbers(true)).find((x) => x.id === barberId);
+  return b?.slot_minutes ?? fallback;
+}
+
 /** Svi podaci za jedan dan jednog frizera: radno vrijeme, termini sa statusom, rezervacije. */
 export async function loadDay(day: string, barberId: string, now = new Date()) {
   const s = store();
@@ -45,16 +64,17 @@ export async function loadDay(day: string, barberId: string, now = new Date()) {
   const bookings = await s.getBookings(from, to, { barberId });
   const override = overrides[0] ?? null;
   const hours = hoursForDay(day, weekly, override);
+  const slotMinutes = await slotMinutesFor(barberId, settings.slot_minutes);
   const slots = computeSlots({
     day,
     hours,
-    slotMinutes: settings.slot_minutes,
+    slotMinutes,
     bookings,
     now,
     minNoticeMinutes: settings.min_notice_minutes,
     tz,
   });
-  return { settings, hours, override, bookings, slots, tz };
+  return { settings: { ...settings, slot_minutes: slotMinutes }, hours, override, bookings, slots, tz };
 }
 
 /** Pregled narednih dana za javni kalendar (bez ličnih podataka). */
@@ -68,6 +88,7 @@ export async function loadAvailability(barberId: string, now = new Date()) {
     s.getOverrides(barberId, first, last),
     s.getBookings(dayRange(first, tz).from, dayRange(last, tz).to, { barberId }),
   ]);
+  const slotMinutes = await slotMinutesFor(barberId, settings.slot_minutes);
   const days = [];
   for (let i = 0; i < settings.horizon_days; i++) {
     const day = addDays(first, i);
@@ -75,7 +96,7 @@ export async function loadAvailability(barberId: string, now = new Date()) {
     const slots = computeSlots({
       day,
       hours,
-      slotMinutes: settings.slot_minutes,
+      slotMinutes,
       bookings,
       now,
       minNoticeMinutes: settings.min_notice_minutes,
@@ -88,7 +109,7 @@ export async function loadAvailability(barberId: string, now = new Date()) {
       free: slots.filter((x) => x.status === "free").length,
     });
   }
-  return { days, slotMinutes: settings.slot_minutes };
+  return { days, slotMinutes };
 }
 
 /** Upis u Google kalendar i obavještenje Peji; greške se samo bilježe da ne obore zakazivanje. */
@@ -151,8 +172,8 @@ export async function createWebBooking(input: {
   const barber = await pickBarber(input.barberId);
   if (!barber) return { ok: false, code: "barber" };
 
-  const services = await store().getServices(false);
-  let service: Service | null = null;
+  const services = await servicesForBarber(barber.id);
+  let service: BarberServiceView | null = null;
   if (services.length) {
     service = services.find((s) => s.id === input.serviceId) ?? null;
     if (!service) return { ok: false, code: "service" };
@@ -170,6 +191,7 @@ export async function createWebBooking(input: {
     barber_id: barber.id,
     service_id: service?.id ?? null,
     service_name: service?.name ?? null,
+    service_price: service?.price ?? null,
     starts_at: slot.startsAt,
     ends_at: slot.endsAt,
     name: `${customer.first_name} ${customer.last_name}`,
@@ -199,7 +221,9 @@ export async function createAdminBooking(
   const tz = settings.timezone;
   const barber = await pickBarber(input.barberId);
   if (!barber) return { ok: false, code: "barber" };
-  const service = input.serviceId ? (await store().getServices(true)).find((s) => s.id === input.serviceId) : null;
+  const all = await store().getServices(true);
+  const service = input.serviceId ? all.find((s) => s.id === input.serviceId) : null;
+  const override = service ? (await store().getBarberServices(barber.id)).find((o) => o.service_id === service.id) : null;
   const startsAt = zonedToUtc(input.day, input.time, tz);
   const endsAt = new Date(startsAt.getTime() + input.minutes * 60000);
   const existing = await store().getBookings(startsAt.toISOString(), endsAt.toISOString(), { barberId: barber.id });
@@ -209,6 +233,7 @@ export async function createAdminBooking(
     barber_id: barber.id,
     service_id: service?.id ?? null,
     service_name: service?.name ?? null,
+    service_price: override?.price_eur ?? service?.price_eur ?? null,
     starts_at: startsAt.toISOString(),
     ends_at: endsAt.toISOString(),
     name: input.name,
@@ -249,11 +274,11 @@ export async function cancelByCustomer(customer: Customer, id: string): Promise<
   const streaks = await customerStreaks(customer.id);
   const flagged = settings.cancel_flag_after > 0 && streaks.cancels >= settings.cancel_flag_after;
   const lines = bookingLines(done, tz, name);
-  if (flagged) lines.push(`⚠ Otkazao ${streaks.cancels} puta zaredom. Možeš da blokiraš nalog u admin panelu (Mušterije).`);
+  if (flagged) lines.push(`⚠ Otkazao ${streaks.cancels} puta zaredom. Ti odlučuješ: nalog možeš da blokiraš u admin panelu (Mušterije).`, adminLinkLine());
   await notifyPeja({
     subject: `${flagged ? "⚠ " : ""}Termin otkazan: ${done.name}`,
     title: flagged ? "⚠️ Termin otkazan (više puta zaredom)" : "❌ Termin otkazan",
-    lines,
+    lines: lines.filter(Boolean),
   });
   return { ok: true, booking: done, flagged };
 }
@@ -265,22 +290,24 @@ export async function cancelByAdmin(id: string) {
   return done;
 }
 
-/** Peja označi da se mušterija nije pojavila (ili poništi oznaku). Nakon niza nedolazaka nalog se blokira. */
+/** Peja označi da se mušterija nije pojavila (ili poništi oznaku). Blokiranje je uvijek ručno: posle niza nedolazaka stiže samo upozorenje. */
 export async function markNoShow(id: string, noShow: boolean) {
   const b = await store().setBookingStatus(id, noShow ? "no_show" : "confirmed");
-  if (!b || !noShow || !b.customer_id) return { booking: b, blocked: false };
+  if (!b || !noShow || !b.customer_id) return { booking: b, flagged: false };
   const settings = await store().getSettings();
   const streaks = await customerStreaks(b.customer_id);
-  const customer = await store().getCustomerById(b.customer_id);
-  if (!customer || customer.blocked) return { booking: b, blocked: false };
-  if (settings.noshow_block_after > 0 && streaks.noShows >= settings.noshow_block_after) {
-    await store().setCustomerBlocked(customer.id, true, `Nije došao ${streaks.noShows} puta zaredom`);
+  if (settings.noshow_flag_after > 0 && streaks.noShows >= settings.noshow_flag_after) {
     await notifyPeja({
-      subject: `Nalog blokiran: ${b.name}`,
-      title: "🚫 Nalog blokiran",
-      lines: [b.name, `Nije došao ${streaks.noShows} puta zaredom, pa više ne može da zakazuje.`, "Odblokiraš ga u admin panelu (Mušterije)."],
+      subject: `⚠ Nije došao ${streaks.noShows} puta zaredom: ${b.name}`,
+      title: "⚠️ Nedolasci zaredom",
+      lines: [
+        b.name,
+        `Nije došao ${streaks.noShows} puta zaredom.`,
+        "Ti odlučuješ: nalog možeš da blokiraš u admin panelu (Mušterije).",
+        adminLinkLine(),
+      ].filter(Boolean),
     });
-    return { booking: b, blocked: true };
+    return { booking: b, flagged: true };
   }
-  return { booking: b, blocked: false };
+  return { booking: b, flagged: false };
 }

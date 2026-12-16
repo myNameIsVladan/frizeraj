@@ -42,7 +42,7 @@ export async function GET() {
       noShowStreak: streaks.noShows,
       flagged:
         (settings.cancel_flag_after > 0 && streaks.cancels >= settings.cancel_flag_after) ||
-        (settings.noshow_block_after > 0 && streaks.noShows >= settings.noshow_block_after),
+        (settings.noshow_flag_after > 0 && streaks.noShows >= settings.noshow_flag_after),
     };
   });
   return NextResponse.json({ customers: list });

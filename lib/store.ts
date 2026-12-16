@@ -5,6 +5,7 @@ import { config, isDemo } from "./config";
 import { DEFAULT_SERVICES, DEFAULT_SETTINGS, defaultWeekly } from "./defaults";
 import type {
   Barber,
+  BarberService,
   Booking,
   BookingStatus,
   Customer,
@@ -36,12 +37,18 @@ export interface Store {
 
   getBarbers(all?: boolean): Promise<Barber[]>;
   createBarber(name: string): Promise<Barber>;
-  updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>): Promise<void>;
+  updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>): Promise<void>;
 
   getServices(all?: boolean): Promise<Service[]>;
   createService(s: { name: string; price_eur: number | null }): Promise<Service>;
   updateService(id: string, patch: Partial<Pick<Service, "name" | "price_eur" | "active" | "sort">>): Promise<void>;
   deleteService(id: string): Promise<void>;
+  /** Slika usluge (data URL) se čuva odvojeno; image_version na usluzi se povećava pri promjeni. */
+  setServiceImage(id: string, dataUrl: string | null): Promise<void>;
+  getServiceImage(id: string): Promise<string | null>;
+  /** Usluge i cijene po frizeru. Bez reda znači: uključeno, opšta cijena. */
+  getBarberServices(barberId?: string): Promise<BarberService[]>;
+  setBarberService(barberId: string, serviceId: string, v: { enabled: boolean; price_eur: number | null }): Promise<void>;
 
   getWeekly(barberId: string): Promise<WeeklyHours[]>;
   saveWeekly(barberId: string, rows: WeeklyHours[]): Promise<void>;
@@ -110,7 +117,7 @@ class SupabaseStore implements Store {
     this.ok(await this.db.from("weekly_hours").insert(defaultWeekly(b.id)));
     return b;
   }
-  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>) {
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>) {
     this.ok(await this.db.from("barbers").update(patch).eq("id", id));
   }
 
@@ -132,6 +139,33 @@ class SupabaseStore implements Store {
   }
   async deleteService(id: string) {
     this.ok(await this.db.from("services").delete().eq("id", id));
+  }
+  async setServiceImage(id: string, dataUrl: string | null) {
+    if (dataUrl === null) {
+      this.ok(await this.db.from("service_images").delete().eq("service_id", id));
+      this.ok(await this.db.from("services").update({ image_version: 0 }).eq("id", id));
+      return;
+    }
+    this.ok(await this.db.from("service_images").upsert({ service_id: id, data: dataUrl }, { onConflict: "service_id" }));
+    const cur = this.ok(await this.db.from("services").select("image_version").eq("id", id).single()) as { image_version: number };
+    this.ok(await this.db.from("services").update({ image_version: cur.image_version + 1 }).eq("id", id));
+  }
+  async getServiceImage(id: string) {
+    const r = this.ok(await this.db.from("service_images").select("data").eq("service_id", id).maybeSingle()) as { data: string } | null;
+    return r?.data ?? null;
+  }
+  async getBarberServices(barberId?: string) {
+    let q = this.db.from("barber_services").select("*");
+    if (barberId) q = q.eq("barber_id", barberId);
+    const rows = this.ok(await q) as BarberService[];
+    return rows.map((r) => ({ ...r, price_eur: r.price_eur === null ? null : Number(r.price_eur) }));
+  }
+  async setBarberService(barberId: string, serviceId: string, v: { enabled: boolean; price_eur: number | null }) {
+    this.ok(
+      await this.db
+        .from("barber_services")
+        .upsert({ barber_id: barberId, service_id: serviceId, ...v }, { onConflict: "barber_id,service_id" }),
+    );
   }
 
   async getWeekly(barberId: string) {
@@ -275,26 +309,30 @@ type Mem = {
   overrides: Map<string, DayOverride>;
   bookings: Booking[];
   customers: Customer[];
+  barberServices: BarberService[];
+  images: Map<string, string>;
 };
 
 function seed(): Mem {
-  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0 };
+  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null };
   return {
     settings: { ...DEFAULT_SETTINGS },
     barbers: [peja],
-    services: DEFAULT_SERVICES.map((name, i) => ({ id: randomUUID(), name, price_eur: null, active: true, sort: i + 1 })),
+    services: DEFAULT_SERVICES.map((name, i) => ({ id: randomUUID(), name, price_eur: null, active: true, sort: i + 1, image_version: 0 })),
     weekly: new Map([[peja.id, defaultWeekly(peja.id)]]),
     overrides: new Map(),
     bookings: [],
     customers: [],
+    barberServices: [],
+    images: new Map(),
   };
 }
 
-const g = globalThis as unknown as { __frizerajMem3?: Mem };
+const g = globalThis as unknown as { __frizerajMem4?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    return (g.__frizerajMem3 ??= seed());
+    return (g.__frizerajMem4 ??= seed());
   }
 
   async getSettings() {
@@ -308,12 +346,12 @@ class MemoryStore implements Store {
     return this.m.barbers.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort).map((b) => ({ ...b }));
   }
   async createBarber(name: string) {
-    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length };
+    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null };
     this.m.barbers.push(b);
     this.m.weekly.set(b.id, defaultWeekly(b.id));
     return { ...b };
   }
-  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>) {
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>) {
     const b = this.m.barbers.find((x) => x.id === id);
     if (b) Object.assign(b, patch);
   }
@@ -322,7 +360,7 @@ class MemoryStore implements Store {
     return this.m.services.filter((s) => all || s.active).sort((a, b) => a.sort - b.sort).map((s) => ({ ...s }));
   }
   async createService(s: { name: string; price_eur: number | null }) {
-    const row: Service = { id: randomUUID(), ...s, active: true, sort: this.m.services.length + 1 };
+    const row: Service = { id: randomUUID(), ...s, active: true, sort: this.m.services.length + 1, image_version: 0 };
     this.m.services.push(row);
     return { ...row };
   }
@@ -333,6 +371,30 @@ class MemoryStore implements Store {
   async deleteService(id: string) {
     this.m.services = this.m.services.filter((s) => s.id !== id);
     for (const b of this.m.bookings) if (b.service_id === id) b.service_id = null;
+    this.m.barberServices = this.m.barberServices.filter((x) => x.service_id !== id);
+    this.m.images.delete(id);
+  }
+  async setServiceImage(id: string, dataUrl: string | null) {
+    const sv = this.m.services.find((x) => x.id === id);
+    if (!sv) return;
+    if (dataUrl === null) {
+      this.m.images.delete(id);
+      sv.image_version = 0;
+    } else {
+      this.m.images.set(id, dataUrl);
+      sv.image_version += 1;
+    }
+  }
+  async getServiceImage(id: string) {
+    return this.m.images.get(id) ?? null;
+  }
+  async getBarberServices(barberId?: string) {
+    return this.m.barberServices.filter((x) => !barberId || x.barber_id === barberId).map((x) => ({ ...x }));
+  }
+  async setBarberService(barberId: string, serviceId: string, v: { enabled: boolean; price_eur: number | null }) {
+    const cur = this.m.barberServices.find((x) => x.barber_id === barberId && x.service_id === serviceId);
+    if (cur) Object.assign(cur, v);
+    else this.m.barberServices.push({ barber_id: barberId, service_id: serviceId, ...v });
   }
 
   async getWeekly(barberId: string) {
@@ -390,6 +452,7 @@ class MemoryStore implements Store {
       id: randomUUID(),
       service_id: b.service_id ?? null,
       service_name: b.service_name ?? null,
+      service_price: b.service_price ?? null,
       customer_id: b.customer_id ?? null,
       email: b.email ?? null,
       status: "confirmed",

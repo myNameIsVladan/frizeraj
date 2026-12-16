@@ -2,7 +2,7 @@
 
 Sajt za zakazivanje kod Frizeraj by Peja (Nikšić). Telefon na prvom mjestu: mušterija izabere dan, vrijeme, upiše ime i broj, i gotovo.
 
-- `/`: samo forma za zakazivanje (frizer, usluga, dan, vrijeme, napomena); bez naloga vodi na prijavu
+- `/`: samo forma za zakazivanje (frizer, usluga iz padajućeg izbora sa slikama, dan, vrijeme, napomena); bez naloga vodi na prijavu
 - `/prijava`: prijava ili pravljenje naloga (posle se vraća na izabrani termin)
 - `/profil`: podaci o nalogu, predstojeći termini i istorija (6 mjeseci) sa statusima, otkazivanje, podsjetnik u kalendar
 - `/admin`: Pejin panel (termini po danima, ručno zakazivanje, radno vrijeme, neradni dani)
@@ -22,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje).
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -64,10 +64,11 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Izuzeci za datum**: neradni dan (praznik, odmor) ili drugačije radno vrijeme. Tako se dodaju i dodatni termini (npr. radi duže u petak).
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
 - **Nalozi mušterija**: zakazivanje je samo za prijavljene (ime, prezime, mejl, telefon, lozinka; lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon, mejl, frizera i uslugu. Najviše 3 aktivna termina po nalogu.
-- **Frizeri i usluge**: Peja je podrazumijevani frizer. Svaki frizer ima svoj kalendar i radno vrijeme. Kad ima samo jednog, mušterija ne vidi izbor frizera. Usluge (Šišanje, Fade, Brada...) su jedan spisak koji Peja uređuje u adminu; svi termini su iste dužine, cijena je neobavezna.
+- **Frizeri**: Peja je podrazumijevani frizer. U adminu (tab Frizeri) Peja dodaje frizera i za svakog posebno podešava: ime i da li je na sajtu, trajanje termina, koje usluge radi i po kojoj cijeni, radno vrijeme i neradne dane. Sve se odmah vidi na sajtu: mušterija prvo bira frizera, pa vidi samo njegove usluge i cijene i njegove termine.
+- **Usluge**: spisak (Obično šišanje, Fade, Brada, Šišanje + brada) uređuje se u tabu Opšte: naziv, opšta cijena, aktivna ili ne, i referentna slika frizure. Slika se bira iz galerije telefona, smanji se u browseru i čuva u bazi. Mušterija bira uslugu iz padajućeg izbora sa slikama. Svi termini su iste dužine (osim što frizer može imati svoju).
 - **Statusi termina** (profil mušterije): Zakazano, Završeno, Otkazano, Otkazao frizer, Nije došao. Istorija se čuva 6 mjeseci, starije se brišu same.
 - **Otkazivanje**: mušterija može sama do roka koji Peja podesi (podrazumijevano 2 h prije), termin se oslobađa, briše se iz Google kalendara i Peja dobija mejl i Telegram. Kasnije dugme nestaje i piše da pozove.
-- **Nizovi otkazivanja i nedolazaka**: ako neko otkaže 2 puta zaredom, Peja dobija upozorenje i sam odlučuje (Mušterije → Blokiraj). Kad Peja označi „Nije došao“ i to se desi 2 puta zaredom, nalog se automatski blokira (broj se podešava, može i da se isključi); blokirani nalog ne može da zakazuje dok ga Peja ne odblokira. Dolazak prekida niz, a Pejino otkazivanje se ne računa mušteriji u minus.
+- **Nizovi otkazivanja i nedolazaka**: blokiranje je uvijek ručno. Kad neko otkaže 2 puta zaredom (ili se 2 puta zaredom ne pojavi), Peja dobija mejl i Telegram upozorenje i sam odlučuje; nalog blokira u tabu Mušterije. Blokirani nalog ne može da zakazuje dok ga Peja ne odblokira. Granice se podešavaju u tabu Opšte, a dolazak prekida niz. Pejino otkazivanje se ne računa mušteriji u minus. Opciono `SITE_URL` u okruženju dodaje link ka adminu u upozorenjima.
 - **Podsjetnik**: poslije zakazivanja i u profilu postoji link za Google kalendar i .ics fajl (iPhone, Outlook) sa podsjetnicima dan i sat ranije.
 - **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
 - Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
