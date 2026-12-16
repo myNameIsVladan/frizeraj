@@ -7,7 +7,7 @@ import { api, type AdminBooking, type ContactEntry, type DayData } from "./admin
 
 /* ---------------- javi mušteriji ---------------- */
 
-/** Spisak mušterija sa dugmadima za poziv, SMS, WhatsApp, Viber i mejl; poruka se može izmijeniti. */
+/** Spisak mušterija sa dugmadima za poziv, WhatsApp i mejl; poruka se može izmijeniti. */
 export function ContactSheet(props: { title: string; people: ContactEntry[]; template: string; hint?: string; onClose: () => void }) {
   const [text, setText] = useState(props.template);
   return (
@@ -32,7 +32,7 @@ export function ContactSheet(props: { title: string; people: ContactEntry[]; tem
             ) : (
               <div className="contact-btns">
                 {links.map((l) => (
-                  <a key={l.key} href={l.href} className={l.key === "whatsapp" || l.key === "sms" ? "primary" : ""} target={l.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
+                  <a key={l.key} href={l.href} className={l.key === "whatsapp" ? "primary" : ""} target={l.href.startsWith("http") ? "_blank" : undefined} rel="noopener noreferrer">
                     {l.label}
                   </a>
                 ))}

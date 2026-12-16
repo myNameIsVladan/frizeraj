@@ -74,6 +74,10 @@ export interface Store {
   createCustomer(c: NewCustomer): Promise<Customer>;
   getCustomerByEmail(email: string): Promise<Customer | null>;
   getCustomerById(id: string): Promise<Customer | null>;
+  /** Upisuje hash tokena za potvrdu mejla i vrijeme slanja. */
+  setVerifyToken(id: string, hash: string, expiresIso: string): Promise<void>;
+  /** Potvrđuje mejl onome ko ima taj token (ako nije istekao). Token ostaje važeći do isteka, pa je ponovno otvaranje linka bezopasno. */
+  verifyEmailByToken(hash: string): Promise<Customer | null>;
   updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }): Promise<void>;
   listCustomers(): Promise<Customer[]>;
   setCustomerBlocked(id: string, blocked: boolean, reason: string | null): Promise<void>;
@@ -321,6 +325,24 @@ class SupabaseStore implements Store {
   async getCustomerById(id: string) {
     return this.ok(await this.db.from("customers").select("*").eq("id", id).maybeSingle()) as Customer | null;
   }
+  async setVerifyToken(id: string, hash: string, expiresIso: string) {
+    this.ok(
+      await this.db
+        .from("customers")
+        .update({ verify_token_hash: hash, verify_expires_at: expiresIso, verify_sent_at: new Date().toISOString() })
+        .eq("id", id),
+    );
+  }
+  async verifyEmailByToken(hash: string) {
+    const r = await this.db
+      .from("customers")
+      .update({ email_verified: true })
+      .eq("verify_token_hash", hash)
+      .gt("verify_expires_at", new Date().toISOString())
+      .select("*")
+      .maybeSingle();
+    return this.ok(r) as Customer | null;
+  }
   async updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }) {
     this.ok(await this.db.from("customers").update(p).eq("id", id));
   }
@@ -387,11 +409,11 @@ function seed(): Mem {
   };
 }
 
-const g = globalThis as unknown as { __frizerajMem6?: Mem };
+const g = globalThis as unknown as { __frizerajMem7?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    return (g.__frizerajMem6 ??= seed());
+    return (g.__frizerajMem7 ??= seed());
   }
 
   async getSettings() {
@@ -578,6 +600,10 @@ class MemoryStore implements Store {
       blocked: false,
       blocked_reason: null,
       blocked_at: null,
+      email_verified: c.email_verified ?? false,
+      verify_token_hash: null,
+      verify_expires_at: null,
+      verify_sent_at: null,
       created_at: new Date().toISOString(),
     };
     this.m.customers.push(row);
@@ -590,6 +616,19 @@ class MemoryStore implements Store {
   async getCustomerById(id: string) {
     const c = this.m.customers.find((x) => x.id === id);
     return c ? { ...c } : null;
+  }
+  async setVerifyToken(id: string, hash: string, expiresIso: string) {
+    const c = this.m.customers.find((x) => x.id === id);
+    if (!c) return;
+    c.verify_token_hash = hash;
+    c.verify_expires_at = expiresIso;
+    c.verify_sent_at = new Date().toISOString();
+  }
+  async verifyEmailByToken(hash: string) {
+    const c = this.m.customers.find((x) => x.verify_token_hash === hash && x.verify_expires_at && Date.parse(x.verify_expires_at) > Date.now());
+    if (!c) return null;
+    c.email_verified = true;
+    return { ...c };
   }
   async updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }) {
     const c = this.m.customers.find((x) => x.id === id);

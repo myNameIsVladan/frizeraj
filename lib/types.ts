@@ -97,16 +97,22 @@ export type Customer = {
   blocked: boolean;
   blocked_reason: string | null;
   blocked_at: string | null;
+  email_verified: boolean;
+  verify_token_hash: string | null;
+  verify_expires_at: string | null;
+  verify_sent_at: string | null;
   created_at: string;
 };
 
 /** Podaci o mušteriji koji smiju do browsera (bez hasha lozinke). */
 export type PublicCustomer = Pick<
   Customer,
-  "id" | "first_name" | "last_name" | "email" | "phone" | "blocked" | "blocked_reason"
+  "id" | "first_name" | "last_name" | "email" | "phone" | "blocked" | "blocked_reason" | "email_verified"
 >;
 
-export type NewCustomer = Pick<Customer, "first_name" | "last_name" | "email" | "phone" | "password_hash">;
+export type NewCustomer = Pick<Customer, "first_name" | "last_name" | "email" | "phone" | "password_hash"> & {
+  email_verified?: boolean;
+};
 
 export type NewBooking = {
   barber_id: string;

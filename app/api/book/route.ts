@@ -11,6 +11,7 @@ const MESSAGES = {
   taken: ["Neko je upravo zauzeo taj termin. Izaberi drugi.", 409],
   limit: [`Možeš imati najviše ${MAX_ACTIVE_BOOKINGS} aktivna termina. Otkaži jedan u profilu.`, 403],
   blocked: ["Tvoj nalog je blokiran za zakazivanje. Pozovi Peju.", 403],
+  unverified: ["Potvrdi mejl da bi mogao da zakažeš. Poslali smo ti link.", 403],
   barber: ["Izabrani frizer nije dostupan.", 400],
   service: ["Izaberi uslugu.", 400],
   overlap: ["Termin nije dostupan.", 409],

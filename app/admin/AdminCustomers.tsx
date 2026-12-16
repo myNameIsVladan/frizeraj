@@ -9,6 +9,7 @@ type Cust = {
   email: string;
   phone: string;
   blocked: boolean;
+  emailVerified: boolean;
   blocked_reason: string | null;
   total: number;
   cancelled: number;
@@ -68,6 +69,7 @@ export default function AdminCustomers({ say }: { say: (t: string) => void }) {
                 {c.total} termina · otkazao {c.cancelled}× · nije došao {c.noShows}×
               </div>
               <div className="chiprow">
+                {!c.emailVerified && <span className="chip">mejl nije potvrđen</span>}
                 {c.blocked && <span className="chip chip-b">blokiran{c.blocked_reason ? `: ${c.blocked_reason}` : ""}</span>}
                 {c.cancelStreak >= 2 && <span className="chip warn">⚠ otkazao {c.cancelStreak}× zaredom</span>}
                 {c.noShowStreak >= 1 && <span className="chip warn">⚠ nije došao {c.noShowStreak}× zaredom</span>}

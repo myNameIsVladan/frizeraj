@@ -6,12 +6,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { MON, WD_SHORT, dayLabel, dayParts, dayShort } from "@/lib/format";
 import Dropdown, { Avatar } from "./Dropdown";
+import VerifyBanner from "./VerifyBanner";
 import ServicePicker, { type PickerService } from "./ServicePicker";
 
 type Barber = { id: string; name: string; services: PickerService[] };
 type Day = { day: string; weekday: number; open: boolean; free: number };
 type Slot = { time: string; status: "free" | "taken" };
-type Me = { id: string; first_name: string; last_name: string; blocked: boolean } | null | undefined;
+type Me = { id: string; first_name: string; last_name: string; email: string; blocked: boolean; email_verified: boolean } | null | undefined;
 type Done = { id: string; day: string; time: string; startsAt: string; endsAt: string; service: string | null; barber: string | null };
 
 const DRAFT = "frizeraj-nacrt";
@@ -62,12 +63,18 @@ export default function Booking(props: {
     if (serviceId && !services.some((s) => s.id === serviceId)) setServiceId(null);
   }, [services, serviceId]);
 
-  useEffect(() => {
+  const refreshMe = useCallback(() => {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => setMe(j.customer ?? null))
       .catch(() => setMe(null));
   }, []);
+  useEffect(() => {
+    refreshMe();
+    // mušterija potvrdi mejl u drugoj aplikaciji pa se vrati na sajt
+    window.addEventListener("focus", refreshMe);
+    return () => window.removeEventListener("focus", refreshMe);
+  }, [refreshMe]);
 
   const loadDays = useCallback(async () => {
     if (!barberId) return [] as Day[];
@@ -134,6 +141,7 @@ export default function Booking(props: {
       return;
     }
     if (me.blocked) return setErr("Tvoj nalog je blokiran za zakazivanje. Pozovi Peju.");
+    if (!me.email_verified) return setErr("Potvrdi mejl da bi mogao da zakažeš.");
 
     setSending(true);
     try {
@@ -364,6 +372,7 @@ export default function Booking(props: {
             aria-labelledby="s-note"
           />
           <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden value={hp} onChange={(e) => setHp(e.target.value)} name="website" />
+          {me && !me.email_verified && !me.blocked && <VerifyBanner email={me.email} onChecked={refreshMe} />}
           {me?.blocked && <div className="err" role="alert">Tvoj nalog je blokiran za zakazivanje. Pozovi Peju{phone ? `: ${phone}` : ""}.</div>}
           {err && (
             <div className="err" role="alert">
@@ -392,7 +401,7 @@ export default function Booking(props: {
                 ? "Izaberi uslugu, dan i vrijeme"
                 : "Izaberi dan i vrijeme"}
           </p>
-          <button className="btn" disabled={!ready || sending || me === undefined} onClick={submit}>
+          <button className="btn" disabled={!ready || sending || me === undefined || Boolean(me && !me.email_verified)} onClick={submit}>
             {sending ? "Zakazujem…" : !ready ? "Zakaži termin" : me ? `Zakaži ${time}` : "Nastavi: prijava ili nalog"}
           </button>
         </div>

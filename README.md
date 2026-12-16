@@ -22,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga), pa `0006_periodi_pomjeranje.sql` (više perioda u danu, pomjeranje, razlog otkazivanja).
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga), pa `0006_periodi_pomjeranje.sql` (više perioda u danu, pomjeranje, razlog otkazivanja), pa `0007_potvrda_mejla.sql` (potvrda mejla).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -33,6 +33,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 - `SESSION_SECRET`: dug nasumičan tekst (32+ znaka).
 
 ### 3. Mejl (Resend)
+Mejl se koristi za obavještenja Peji i za potvrdu mejla mušterija.
 1. Nalog na resend.com → API Keys → napravi ključ u `RESEND_API_KEY`.
 2. `NOTIFY_EMAIL`: Pejin mejl (može više, odvojeno zarezom).
 3. Bez sopstvenog domena pošiljalac `onboarding@resend.dev` šalje **samo na mejl sa kojim je otvoren Resend nalog**: otvori nalog na Pejin mejl, ili kasnije potvrdi domen pa promijeni `RESEND_FROM`.
@@ -62,8 +63,9 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 
 - **Radno vrijeme**: svaki dan ima jedan ili više perioda (npr. 09–11 i 15–17), a ne samo „od–do“. Ima dva sloja: (1) redovni sedmični šablon po frizeru i (2) dani koje Peja sam otvori ili zatvori.
 - **Otvaranje dana** (tab Frizeri → Otvori dane): kalendar u kojem Peja dodirom izabere bilo koje datume (jedan, tri ili cijeli mjesec), podesi periode i otvori ih, zatvori ih ili ih vrati na redovno. Uz to je podešavanje „dani se sami otvaraju po redovnom rasporedu“: 0 = samo dani koje Peja otvori, ili 1/2/3/7/14/30/60 dana unaprijed. Dan koji je Peja sam podesio uvijek važi.
-- **Iskrsne mu nešto**: uz svaki termin su dugmad Pomjeri, Otkaži i Javi. Otkazivanje traži razlog (vidi ga i mušterija u profilu), pomjeranje nudi slobodne sate i upozorava na preklapanje. Cijeli dan se zatvara sa otkazivanjem svih termina odjednom. Posle svake takve akcije ponudi se javljanje mušteriji: poziv, SMS, WhatsApp, Viber ili mejl, sa gotovom porukom koju može da izmijeni. Mušterija u profilu vidi „Otkazao frizer“ sa razlogom, odnosno „Pomjeren“ sa starim vremenom. Pomjeranje se prenosi i u Google kalendar.
+- **Iskrsne mu nešto**: uz svaki termin su dugmad Pomjeri, Otkaži i Javi. Otkazivanje traži razlog (vidi ga i mušterija u profilu), pomjeranje nudi slobodne sate i upozorava na preklapanje. Cijeli dan se zatvara sa otkazivanjem svih termina odjednom. Posle svake takve akcije ponudi se javljanje mušteriji: poziv, WhatsApp ili mejl, sa gotovom porukom koju može da izmijeni. Mušterija u profilu vidi „Otkazao frizer“ sa razlogom, odnosno „Pomjeren“ sa starim vremenom. Pomjeranje se prenosi i u Google kalendar.
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
+- **Potvrda mejla**: poslije pravljenja naloga stiže mejl sa linkom (važi 48 sati). Dok mejl nije potvrđen, nalog ne može da zakazuje; sajt to objašnjava i nudi ponovno slanje (najviše jednom u minutu). Traži `RESEND_API_KEY`, a da bi mejl stizao svima, u Resend-u treba potvrditi sopstveni domen i postaviti `RESEND_FROM`. Bez Resend-a, samo u lokalnom demo režimu, nalozi su odmah potvrđeni.
 - **Nalozi mušterija**: zakazivanje je samo za prijavljene (ime, prezime, mejl, telefon, lozinka; lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon, mejl, frizera i uslugu. Najviše 3 aktivna termina po nalogu.
 - **Frizeri**: Peja je podrazumijevani frizer. U adminu (tab Frizeri) Peja dodaje frizera i za svakog posebno podešava: ime i da li je na sajtu, trajanje termina, koje usluge radi i po kojoj cijeni, radno vrijeme i neradne dane. Sve se odmah vidi na sajtu: mušterija prvo bira frizera, pa vidi samo njegove usluge i cijene i njegove termine.
 - **Usluge**: spisak (Obično šišanje, Fade, Brada, Šišanje + brada) uređuje se u tabu Opšte: naziv, opšta cijena, aktivna ili ne, i referentna slika frizure. Početne fotografije su besplatne (Unsplash licenca), u `public/usluge`, izvori u `public/usluge/IZVORI.md`. Peja ih može zamijeniti svojom: slika se bira iz galerije telefona, smanji se u browseru i čuva u bazi. Mušterija bira uslugu iz padajućeg izbora sa slikama. Svi termini su iste dužine (osim što frizer može imati svoju).
@@ -85,5 +87,5 @@ pnpm build
 
 - **Pregled „Svi frizeri“** u tabu Termini: jedan dan, kolona za svakog frizera, da se vidi ko je gdje bez prebacivanja.
 - **Posebne prijave po frizeru**: svaki frizer vidi samo svoje termine, a Peja sve. Sada postoji jedna zajednička admin lozinka.
-- **Automatska obavještenja mušteriji** (potvrda zakazivanja, otkazan ili pomjeren termin, podsjetnik prije termina), najlakše mejlom preko Resend-a kad se poveže sopstveni domen. Do tada Peja javlja ručno dugmadima Javi (poziv, SMS, WhatsApp, Viber, mejl).
+- **Automatska obavještenja mušteriji** (potvrda zakazivanja, otkazan ili pomjeren termin, podsjetnik prije termina), najlakše mejlom preko Resend-a kad se poveže sopstveni domen. Do tada Peja javlja ručno dugmadima Javi (poziv, WhatsApp, mejl).
 - Obnavljanje zaboravljene lozinke (traži slanje mejlova).

@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { dayLabel, dayShort } from "@/lib/format";
 import { STATUS_LABEL, type CustomerStatus } from "@/lib/streaks";
+import VerifyBanner from "../VerifyBanner";
 
-type Me = { id: string; first_name: string; last_name: string; email: string; phone: string; blocked: boolean; blocked_reason: string | null };
+type Me = { id: string; first_name: string; last_name: string; email: string; phone: string; blocked: boolean; blocked_reason: string | null; email_verified: boolean };
 type Item = {
   id: string;
   day: string;
@@ -105,6 +106,16 @@ export default function ProfileApp({ siteName, address, phone }: { siteName: str
         <div className={msg.ok ? "ok-msg" : "err"} role="status">
           {msg.text}
         </div>
+      )}
+      {!me.email_verified && (
+        <VerifyBanner
+          email={me.email}
+          onChecked={() =>
+            fetch("/api/auth/me", { cache: "no-store" })
+              .then((r) => r.json())
+              .then((j) => j.customer && setMe(j.customer))
+          }
+        />
       )}
       {me.blocked && (
         <div className="err" role="alert">

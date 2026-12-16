@@ -1,10 +1,10 @@
-// Javljanje mušteriji kad Peja otkaže ili pomjeri termin: linkovi za poziv, SMS, WhatsApp, Viber i mejl
+// Javljanje mušteriji kad Peja otkaže ili pomjeri termin: poziv, WhatsApp i mejl
 // sa gotovom porukom. Bez "server-only": koristi se u admin panelu u browseru.
 
 export type ContactPerson = { name: string; phone: string | null; email: string | null };
 
 /**
- * Broj u međunarodnom obliku bez plusa (za WhatsApp i Viber). Crnogorski brojevi bez pozivnog
+ * Broj u međunarodnom obliku bez plusa (za WhatsApp). Crnogorski brojevi bez pozivnog
  * dobijaju 382: "067 123 456" i "67123456" postaju "38267123456".
  */
 export function intlPhone(raw: string | null | undefined, cc = "382"): string | null {
@@ -18,7 +18,7 @@ export function intlPhone(raw: string | null | undefined, cc = "382"): string | 
   return d.length >= 9 && d.length <= 15 ? d : null;
 }
 
-export type ContactLink = { key: "call" | "sms" | "whatsapp" | "viber" | "mail"; label: string; href: string };
+export type ContactLink = { key: "call" | "whatsapp" | "mail"; label: string; href: string };
 
 export function contactLinks(p: ContactPerson, message: string, subject = "Tvoj termin"): ContactLink[] {
   const out: ContactLink[] = [];
@@ -26,9 +26,7 @@ export function contactLinks(p: ContactPerson, message: string, subject = "Tvoj 
   const text = encodeURIComponent(message);
   if (n) {
     out.push({ key: "call", label: "Pozovi", href: `tel:+${n}` });
-    out.push({ key: "sms", label: "SMS", href: `sms:+${n}?&body=${text}` });
     out.push({ key: "whatsapp", label: "WhatsApp", href: `https://wa.me/${n}?text=${text}` });
-    out.push({ key: "viber", label: "Viber", href: `viber://chat?number=%2B${n}` });
   }
   if (p.email) {
     out.push({ key: "mail", label: "Mejl", href: `mailto:${p.email}?subject=${encodeURIComponent(subject)}&body=${text}` });

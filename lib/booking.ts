@@ -209,7 +209,7 @@ export async function purgeIfDue() {
 
 export type CreateResult =
   | { ok: true; booking: Booking }
-  | { ok: false; code: "taken" | "closed" | "overlap" | "limit" | "blocked" | "barber" | "service"; conflicts?: Booking[] };
+  | { ok: false; code: "taken" | "closed" | "overlap" | "limit" | "blocked" | "unverified" | "barber" | "service"; conflicts?: Booking[] };
 
 export async function createWebBooking(input: {
   day: string;
@@ -221,6 +221,7 @@ export async function createWebBooking(input: {
 }): Promise<CreateResult> {
   const { customer } = input;
   if (customer.blocked) return { ok: false, code: "blocked" };
+  if (!customer.email_verified) return { ok: false, code: "unverified" };
 
   const barber = await pickBarber(input.barberId);
   if (!barber) return { ok: false, code: "barber" };

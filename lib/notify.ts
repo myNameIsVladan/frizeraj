@@ -60,7 +60,7 @@ async function sendEmail(n: Notice) {
       ${rows}
     </div>
   </div>`;
-  const r = await fetch("https://api.resend.com/emails", {
+  const r = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${config.resendKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -89,6 +89,30 @@ async function sendTelegram(n: Notice) {
 export async function notifyPeja(n: Notice) {
   const res = await Promise.allSettled([sendEmail(n), sendTelegram(n)]);
   for (const r of res) if (r.status === "rejected") console.error("[obavještenje]", r.reason);
+}
+
+/* ---------- Mejl mušteriji (potvrda naloga) ---------- */
+
+export const customerEmailEnabled = () => Boolean(config.resendKey);
+
+/** Mejl jednoj mušteriji sa dugmetom/linkom. Resend bez sopstvenog domena šalje samo vlasniku naloga. */
+export async function sendCustomerEmail(o: { to: string; subject: string; title: string; text: string; button: string; url: string }) {
+  if (!config.resendKey) throw new Error("RESEND_API_KEY nije postavljen");
+  const html = `
+  <div style="font-family:Georgia,serif;background:#EFE4D0;padding:24px;color:#2C1E19">
+    <div style="max-width:480px;margin:auto;background:#fff8ec;border:1px solid #d8c7a8;border-radius:12px;padding:24px">
+      <p style="margin:0;color:#8A2338;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(o.title)}</p>
+      <p style="margin:12px 0 20px;font-size:16px;line-height:1.5">${esc(o.text)}</p>
+      <p style="margin:0 0 20px"><a href="${esc(o.url)}" style="display:inline-block;background:#8A2338;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold">${esc(o.button)}</a></p>
+      <p style="margin:0;font-size:13px;color:#5a463c">Ako dugme ne radi, otvori ovaj link: <br><span style="word-break:break-all">${esc(o.url)}</span></p>
+    </div>
+  </div>`;
+  const r = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${config.resendKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: config.resendFrom, to: [o.to], subject: o.subject, html }),
+  });
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
 }
 
 /* ---------- Google kalendar (servisni nalog) ---------- */

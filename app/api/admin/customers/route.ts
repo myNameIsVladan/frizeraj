@@ -33,6 +33,7 @@ export async function GET() {
       email: c.email,
       phone: c.phone,
       blocked: c.blocked,
+      emailVerified: c.email_verified,
       blocked_reason: c.blocked_reason,
       created_at: c.created_at,
       total: mine.filter((b) => b.status !== "cancelled" || b.cancelled_by === "customer").length,

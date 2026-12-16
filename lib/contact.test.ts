@@ -16,7 +16,7 @@ describe("javljanje mušteriji", () => {
   });
   it("linkovi sa kodiranom porukom i mejl samo ako postoji", () => {
     const l = contactLinks({ name: "Ana", phone: "067 123 456", email: "ana@test.me" }, "Zdravo, ćao & hvala");
-    expect(l.map((x) => x.key)).toEqual(["call", "sms", "whatsapp", "viber", "mail"]);
+    expect(l.map((x) => x.key)).toEqual(["call", "whatsapp", "mail"]);
     expect(l.find((x) => x.key === "whatsapp")!.href).toBe("https://wa.me/38267123456?text=Zdravo%2C%20%C4%87ao%20%26%20hvala");
     expect(l.find((x) => x.key === "call")!.href).toBe("tel:+38267123456");
   });
