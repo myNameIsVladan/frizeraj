@@ -662,5 +662,8 @@ class MemoryStore implements Store {
 
 let instance: Store | null = null;
 export function store(): Store {
+  if (!isDemo && (!config.supabaseUrl || !config.supabaseKey)) {
+    throw new Error("Baza nije podešena: postavi SUPABASE_URL i SUPABASE_SERVICE_ROLE_KEY u okruženju.");
+  }
   return (instance ??= isDemo ? new MemoryStore() : new SupabaseStore());
 }

@@ -17,8 +17,14 @@ export const config = {
   googleCalendarId: v("GOOGLE_CALENDAR_ID"),
 };
 
-/** Bez Supabase podataka aplikacija radi u demo režimu: podaci u memoriji. */
-export const isDemo = !config.supabaseUrl || !config.supabaseKey;
+/**
+ * Bez Supabase podataka aplikacija radi u demo režimu (podaci u memoriji, poznata admin lozinka),
+ * ali SAMO van produkcije. Na Vercelu, ako ključevi nedostaju, sajt prijavi grešku umjesto da
+ * se otvori sa javno poznatom lozinkom.
+ */
+export const isDemo = (!config.supabaseUrl || !config.supabaseKey) && process.env.NODE_ENV !== "production";
+
+export const missingConfig = !config.supabaseUrl || !config.supabaseKey;
 
 /** U demo režimu admin lozinka je "peja"; u produkciji mora biti postavljena. */
 export const adminPassword = config.adminPassword || (isDemo ? "peja" : "");
