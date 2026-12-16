@@ -1,0 +1,73 @@
+# Frizeraj · zakazivanje termina
+
+Sajt za zakazivanje kod Frizeraj by Peja (Nikšić). Telefon na prvom mjestu: mušterija izabere dan, vrijeme, upiše ime i broj, i gotovo.
+
+- `/`: zakazivanje za mušterije
+- `/admin`: Pejin panel (termini po danima, ručno zakazivanje, radno vrijeme, neradni dani)
+
+Sve radi na besplatnim planovima: **Vercel** (sajt), **Supabase** (baza), **Resend** (mejl), **Telegram** bot, **Google kalendar**.
+
+## Lokalno
+
+```powershell
+pnpm install
+pnpm dev
+```
+
+Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nestanu kad se server ugasi), admin lozinka je `peja`, obavještenja se ne šalju.
+
+## Postavljanje (jednom)
+
+### 1. Supabase (baza)
+1. Napravi projekat na supabase.com (region: Frankfurt).
+2. SQL Editor → nalijepi i pokreni `supabase/migrations/0001_init.sql`.
+3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
+   Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
+
+> Besplatan Supabase projekat se pauzira posle 7 dana bez ikakvog prometa. Svako zakazivanje ili otvaranje admina računa se kao promet, pa kod aktivnog salona ovo nije problem.
+
+### 2. Admin
+- `ADMIN_PASSWORD`: Pejina lozinka za `/admin`.
+- `SESSION_SECRET`: dug nasumičan tekst (32+ znaka).
+
+### 3. Mejl (Resend)
+1. Nalog na resend.com → API Keys → napravi ključ u `RESEND_API_KEY`.
+2. `NOTIFY_EMAIL`: Pejin mejl (može više, odvojeno zarezom).
+3. Bez sopstvenog domena pošiljalac `onboarding@resend.dev` šalje **samo na mejl sa kojim je otvoren Resend nalog**: otvori nalog na Pejin mejl, ili kasnije potvrdi domen pa promijeni `RESEND_FROM`.
+
+### 4. Telegram
+1. U Telegramu otvori @BotFather → `/newbot` → dobijaš token u `TELEGRAM_BOT_TOKEN`.
+2. Peja pošalje bilo koju poruku svom botu.
+3. Otvori `https://api.telegram.org/bot<TOKEN>/getUpdates` i iz odgovora uzmi `chat.id` u `TELEGRAM_CHAT_ID`.
+
+### 5. Google kalendar
+1. console.cloud.google.com → novi projekat → uključi **Google Calendar API**.
+2. IAM → Service Accounts → napravi nalog → Keys → Add key → JSON.
+3. Iz JSON-a: `client_email` u `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `private_key` u `GOOGLE_PRIVATE_KEY` (cijeli, sa `\n`).
+4. U Pejinom Google kalendaru: Podešavanja kalendara → Dijeli sa određenim osobama → dodaj `client_email` sa dozvolom **Unošenje izmjena u događaje**.
+5. `GOOGLE_CALENDAR_ID`: Pejin gmail (za glavni kalendar) ili ID iz „Integracija kalendara“.
+
+Svaki termin (sa sajta i ručni) upisuje se u kalendar; otkazani se brišu iz kalendara.
+
+### 6. Vercel
+1. Postavi kod na GitHub i uvezi repozitorijum na vercel.com (Framework: Next.js).
+2. Settings → Environment Variables: unesi sve iz `.env.example`.
+3. Deploy. Domen se dodaje kasnije u Settings → Domains.
+
+U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
+
+## Kako radi
+
+- **Radno vrijeme** po danima u sedmici, sa pauzom; dužina termina (npr. 30 min), koliko unaprijed i koliko najkasnije može da se zakaže.
+- **Izuzeci za datum**: neradni dan (praznik, odmor) ili drugačije radno vrijeme. Tako se dodaju i dodatni termini (npr. radi duže u petak).
+- **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
+- **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
+- Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
+- Mušterija posle zakazivanja može da doda termin u svoj kalendar (.ics), a ime i broj se pamte na njenom telefonu za sljedeći put.
+
+## Provjere
+
+```powershell
+pnpm test
+pnpm build
+```

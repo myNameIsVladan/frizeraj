@@ -1,0 +1,21 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { loadDay } from "@/lib/booking";
+import { isDay } from "@/lib/time";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest) {
+  const day = req.nextUrl.searchParams.get("day");
+  if (!isDay(day)) return NextResponse.json({ error: "Neispravan datum." }, { status: 400 });
+  try {
+    const d = await loadDay(day);
+    // javno: samo vrijeme i da li je slobodno, bez podataka o mušterijama
+    const slots = d.slots
+      .filter((s) => s.status !== "past")
+      .map((s) => ({ time: s.time, status: s.status }));
+    return NextResponse.json({ day, open: Boolean(d.hours), slots }, { headers: { "Cache-Control": "no-store" } });
+  } catch (e) {
+    console.error(e);
+    return NextResponse.json({ error: "Termini trenutno nisu dostupni." }, { status: 500 });
+  }
+}
