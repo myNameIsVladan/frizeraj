@@ -22,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. Najlakše: SQL Editor → nalijepi cijeli `supabase/sve-migracije.sql` i pokreni jednom (isprobano na čistoj bazi). Ili pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga), pa `0006_periodi_pomjeranje.sql` (više perioda u danu, pomjeranje, razlog otkazivanja), pa `0007_potvrda_mejla.sql` (potvrda mejla).
+2. Najlakše: SQL Editor → nalijepi cijeli `supabase/sve-migracije.sql` i pokreni jednom (isprobano na čistoj bazi). Ili pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga), pa `0006_periodi_pomjeranje.sql` (više perioda u danu, pomjeranje, razlog otkazivanja), pa `0007_potvrda_mejla.sql` (potvrda mejla), pa `0008_prava_service_role.sql` (prava za serversku ulogu; novi Supabase projekti ih ne daju sami).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
