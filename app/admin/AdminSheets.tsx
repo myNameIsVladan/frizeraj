@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { contactLinks, fill } from "@/lib/contact";
 import { dayLabel, whenLabel } from "@/lib/format";
 import { api, type AdminBooking, type ContactEntry, type DayData } from "./adminApi";
+import TimeInput from "./TimeInput";
 
 /* ---------------- javi mušteriji ---------------- */
 
@@ -163,7 +164,7 @@ export function MoveSheet(props: {
       </div>
       <label className="field">
         <span className="label">Ili upiši tačno vrijeme</span>
-        <input className="input" type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} />
+        <TimeInput value={time} onChange={setTime} label="Novo vrijeme" small={false} />
       </label>
       {conflict ? (
         <div className="err">

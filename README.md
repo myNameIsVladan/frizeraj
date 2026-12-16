@@ -80,6 +80,8 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Otkazivanje**: mušterija može sama do roka koji Peja podesi (podrazumijevano 2 h prije), termin se oslobađa, briše se iz Google kalendara i Peja dobija mejl i Telegram. Kasnije dugme nestaje i piše da pozove.
 - **Nizovi otkazivanja i nedolazaka**: blokiranje je uvijek ručno. Kad neko otkaže 2 puta zaredom (ili se 2 puta zaredom ne pojavi), Peja dobija mejl i Telegram upozorenje i sam odlučuje; nalog blokira u tabu Mušterije. Blokirani nalog ne može da zakazuje dok ga Peja ne odblokira. Granice se podešavaju u tabu Opšte, a dolazak prekida niz. Pejino otkazivanje se ne računa mušteriji u minus. Opciono `SITE_URL` u okruženju dodaje link ka adminu u upozorenjima.
 - **Podsjetnik**: poslije zakazivanja i u profilu postoji link za Google kalendar i .ics fajl (iPhone, Outlook) sa podsjetnicima dan i sat ranije.
+- **Pregled po danima** (tab Pregled): za svaki dan, razdvojeno po frizerima, vidi se ko je došao i zarada. Ništa se ne knjiži ručno: termin se računa kao završen čim prođe, a zarada je zbir cijena završenih termina (cijena usluge za tog frizera, upisana u trenutku zakazivanja). Ako se neko nije pojavio, Peja naknadno označi „Nije došao“ i termin ispada iz zarade. Uz dan se prikazuje i zarada za mjesec, po frizeru i ukupno.
+- **Vrijeme je svuda u 24 časa** (izbor sati i minuta, bez AM/PM), bez obzira na jezik telefona.
 - **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
 - Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
 

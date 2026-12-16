@@ -5,8 +5,10 @@ import { MESSAGES } from "@/lib/contact";
 import { addDaysLocal, dayLabel, todayLocal, whenLabel } from "@/lib/format";
 import AdminBarbers from "./AdminBarbers";
 import AdminCustomers from "./AdminCustomers";
+import AdminReview from "./AdminReview";
 import AdminSettings from "./AdminSettings";
 import { CancelSheet, CloseDaySheet, ContactSheet, MoveSheet } from "./AdminSheets";
+import TimeInput from "./TimeInput";
 import WindowsEditor from "./WindowsEditor";
 import {
   api,
@@ -20,7 +22,7 @@ import {
   type Window,
 } from "./adminApi";
 
-type Tab = "dan" | "novi" | "musterije" | "frizeri" | "opste";
+type Tab = "dan" | "pregled" | "novi" | "musterije" | "frizeri" | "opste";
 
 type Sheet =
   | { kind: "book"; time?: string }
@@ -127,6 +129,7 @@ export default function AdminApp({ siteName }: { siteName: string }) {
             />
           </div>
         )}
+        {tab === "pregled" && <AdminReview say={say} />}
         {tab === "musterije" && <AdminCustomers say={say} />}
         {tab === "frizeri" && barberId && (
           <AdminBarbers
@@ -147,6 +150,7 @@ export default function AdminApp({ siteName }: { siteName: string }) {
         {(
           [
             ["dan", "◷", "Termini"],
+            ["pregled", "▤", "Pregled"],
             ["novi", "＋", "Zakaži"],
             ["musterije", "☺", "Mušterije"],
             ["frizeri", "✂", "Frizeri"],
@@ -395,6 +399,7 @@ function DayTab(props: {
                 <div className="chiprow">
                   <span className={`chip ${b.source === "web" ? "chip-b" : ""}`}>{b.source === "web" ? "sajt" : "ručno"}</span>
                   {noShow && <span className="chip chip-b">nije došao</span>}
+                  {!noShow && Date.parse(b.ends_at) <= Date.now() && <span className="chip chip-ok">završeno</span>}
                   {fl?.blocked && <span className="chip chip-b">blokiran nalog</span>}
                   {fl && fl.cancels >= 2 && <span className="chip warn">⚠ otkazao {fl.cancels}× zaredom</span>}
                   {fl && fl.noShows >= 1 && <span className="chip warn">⚠ nije došao {fl.noShows}× zaredom</span>}
@@ -514,7 +519,7 @@ function BookingForm(props: {
         </label>
         <label className="field">
           <span className="label">Vrijeme</span>
-          <input className="input" type="time" step={300} value={time} onChange={(e) => setTime(e.target.value)} required />
+          <TimeInput value={time} onChange={setTime} label="Vrijeme" small={false} />
         </label>
       </div>
       <div className="row">

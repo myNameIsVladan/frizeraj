@@ -2,6 +2,7 @@
 
 import { fromMin, toMin } from "@/lib/time";
 import type { Window } from "./adminApi";
+import TimeInput from "./TimeInput";
 
 const PRESETS: { label: string; windows: Window[] }[] = [
   { label: "09–17", windows: [{ start: "09:00", end: "17:00" }] },
@@ -47,9 +48,9 @@ export default function WindowsEditor(props: {
       {value.length === 0 && <p className="muted" style={{ margin: "0 0 8px" }}>Nema perioda. Dodaj bar jedan.</p>}
       {value.map((w, i) => (
         <div key={i} className="win-row">
-          <input className="input input-sm" type="time" step={300} value={w.start} onChange={(e) => set(i, { start: e.target.value })} aria-label={`Period ${i + 1}: od`} />
+          <TimeInput value={w.start} onChange={(v) => set(i, { start: v })} label={`Period ${i + 1}: od`} />
           <span aria-hidden>–</span>
-          <input className="input input-sm" type="time" step={300} value={w.end} onChange={(e) => set(i, { end: e.target.value })} aria-label={`Period ${i + 1}: do`} />
+          <TimeInput value={w.end} onChange={(v) => set(i, { end: v })} label={`Period ${i + 1}: do`} />
           <button type="button" className="linkbtn win-x" onClick={() => onChange(value.filter((_, k) => k !== i))} aria-label={`Ukloni period ${i + 1}`}>
             ✕
           </button>
