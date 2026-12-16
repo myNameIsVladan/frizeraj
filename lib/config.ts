@@ -9,6 +9,12 @@ export const config = {
   sessionSecret: v("SESSION_SECRET"),
   resendKey: v("RESEND_API_KEY"),
   resendFrom: v("RESEND_FROM") || "Frizeraj <onboarding@resend.dev>",
+  // SMTP (npr. Gmail): SMTP_USER je adresa, SMTP_PASS je "lozinka za aplikaciju" (razmaci se ignorišu)
+  smtpHost: v("SMTP_HOST") || "smtp.gmail.com",
+  smtpPort: Number(v("SMTP_PORT")) || 465,
+  smtpUser: v("SMTP_USER"),
+  smtpPass: v("SMTP_PASS").replace(/\s+/g, ""),
+  mailFrom: v("MAIL_FROM"),
   notifyEmail: v("NOTIFY_EMAIL"),
   telegramToken: v("TELEGRAM_BOT_TOKEN"),
   telegramChatId: v("TELEGRAM_CHAT_ID"),

@@ -1,6 +1,7 @@
 import "server-only";
 import { createSign } from "node:crypto";
 import { config } from "./config";
+import { mailEnabled, sendMail } from "./mail";
 import { zonedParts } from "./time";
 import type { Booking } from "./types";
 
@@ -45,7 +46,7 @@ export const adminLinkLine = () => {
 export type Notice = { subject: string; title: string; lines: string[] };
 
 async function sendEmail(n: Notice) {
-  if (!config.resendKey || !config.notifyEmail) return;
+  if (!mailEnabled() || !config.notifyEmail) return;
   const rows = n.lines
     .map((l, i) =>
       i === 0
@@ -60,17 +61,11 @@ async function sendEmail(n: Notice) {
       ${rows}
     </div>
   </div>`;
-  const r = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.resendKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: config.resendFrom,
-      to: config.notifyEmail.split(",").map((x) => x.trim()),
-      subject: n.subject,
-      html,
-    }),
+  await sendMail({
+    to: config.notifyEmail.split(",").map((x) => x.trim()),
+    subject: n.subject,
+    html,
   });
-  if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
 }
 
 async function sendTelegram(n: Notice) {
@@ -93,11 +88,11 @@ export async function notifyPeja(n: Notice) {
 
 /* ---------- Mejl mušteriji (potvrda naloga) ---------- */
 
-export const customerEmailEnabled = () => Boolean(config.resendKey);
+export const customerEmailEnabled = () => mailEnabled();
 
-/** Mejl jednoj mušteriji sa dugmetom/linkom. Resend bez sopstvenog domena šalje samo vlasniku naloga. */
+/** Mejl jednoj mušteriji sa dugmetom/linkom (potvrda naloga). */
 export async function sendCustomerEmail(o: { to: string; subject: string; title: string; text: string; button: string; url: string }) {
-  if (!config.resendKey) throw new Error("RESEND_API_KEY nije postavljen");
+  if (!mailEnabled()) throw new Error("Mejl nije podešen");
   const html = `
   <div style="font-family:Georgia,serif;background:#EFE4D0;padding:24px;color:#2C1E19">
     <div style="max-width:480px;margin:auto;background:#fff8ec;border:1px solid #d8c7a8;border-radius:12px;padding:24px">
@@ -107,12 +102,7 @@ export async function sendCustomerEmail(o: { to: string; subject: string; title:
       <p style="margin:0;font-size:13px;color:#5a463c">Ako dugme ne radi, otvori ovaj link: <br><span style="word-break:break-all">${esc(o.url)}</span></p>
     </div>
   </div>`;
-  const r = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${config.resendKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: config.resendFrom, to: [o.to], subject: o.subject, html }),
-  });
-  if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
+  await sendMail({ to: [o.to], subject: o.subject, html });
 }
 
 /* ---------- Google kalendar (servisni nalog) ---------- */
@@ -202,7 +192,7 @@ export async function gcalDelete(eventId: string) {
 }
 
 export const integrations = () => ({
-  email: Boolean(config.resendKey && config.notifyEmail),
+  email: Boolean(mailEnabled() && config.notifyEmail),
   telegram: Boolean(config.telegramToken && config.telegramChatId),
   gcal: gcalOn(),
 });

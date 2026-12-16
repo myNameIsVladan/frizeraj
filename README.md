@@ -32,11 +32,18 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 - `ADMIN_PASSWORD`: Pejina lozinka za `/admin`.
 - `SESSION_SECRET`: dug nasumičan tekst (32+ znaka).
 
-### 3. Mejl (Resend)
-Mejl se koristi za obavještenja Peji i za potvrdu mejla mušterija.
-1. Nalog na resend.com → API Keys → napravi ključ u `RESEND_API_KEY`.
-2. `NOTIFY_EMAIL`: Pejin mejl (može više, odvojeno zarezom).
-3. Bez sopstvenog domena pošiljalac `onboarding@resend.dev` šalje **samo na mejl sa kojim je otvoren Resend nalog**: otvori nalog na Pejin mejl, ili kasnije potvrdi domen pa promijeni `RESEND_FROM`.
+### 3. Mejl
+Mejl se koristi za potvrdu naloga mušterija i za obavještenja Peji. Dva načina, SMTP ima prednost ako su oba podešena:
+
+**A) Gmail (besplatno, bez domena)**
+1. Na Gmail nalogu uključi dvostepenu potvrdu (2FA).
+2. Otvori myaccount.google.com/apppasswords i napravi „lozinku za aplikaciju“ (16 znakova; razmaci se ignorišu).
+3. U okruženju: `SMTP_USER` (adresa), `SMTP_PASS` (ta lozinka), `NOTIFY_EMAIL` (adresa za obavještenja). `SMTP_HOST` (`smtp.gmail.com`) i `SMTP_PORT` (`465`) su već podrazumijevani, a pošiljalac je „Frizeraj <adresa>“ (`MAIL_FROM` je opcija).
+4. Gmail dozvoljava do 500 poruka dnevno, što je za berbernicu više nego dovoljno. Poslate poruke se vide u „Sent“ folderu tog naloga, a odgovori mušterija stižu u njegov inbox.
+
+**B) Resend (kad bude sopstveni domen)**
+1. Nalog na resend.com, dodaj i potvrdi domen (DNS zapisi), pa API Keys → napravi ključ.
+2. U okruženju: `RESEND_API_KEY`, `RESEND_FROM` (npr. `Frizeraj <potvrda@tvojdomen>`) i `NOTIFY_EMAIL`. Bez potvrđenog domena Resend šalje samo vlasniku naloga.
 
 ### 4. Telegram
 1. U Telegramu otvori @BotFather → `/newbot` → dobijaš token u `TELEGRAM_BOT_TOKEN`.
