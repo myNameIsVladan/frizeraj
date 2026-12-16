@@ -15,6 +15,7 @@ import type {
   Service,
   Settings,
   WeeklyHours,
+  Window,
 } from "./types";
 
 export class SlotTakenError extends Error {
@@ -37,7 +38,7 @@ export interface Store {
 
   getBarbers(all?: boolean): Promise<Barber[]>;
   createBarber(name: string): Promise<Barber>;
-  updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>): Promise<void>;
+  updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes" | "auto_days_ahead">>): Promise<void>;
 
   getServices(all?: boolean): Promise<Service[]>;
   createService(s: { name: string; price_eur: number | null }): Promise<Service>;
@@ -60,7 +61,9 @@ export interface Store {
   getBookings(fromIso: string, toIso: string, q?: BookingQuery): Promise<Booking[]>;
   getBooking(id: string): Promise<Booking | null>;
   createBooking(b: NewBooking): Promise<Booking>;
-  cancelBooking(id: string, by: "customer" | "admin"): Promise<Booking | null>;
+  cancelBooking(id: string, by: "customer" | "admin", reason?: string | null): Promise<Booking | null>;
+  /** Pomjera termin na novo vrijeme (isti frizer); pamti prvobitno vrijeme. */
+  moveBooking(id: string, startsAt: string, endsAt: string): Promise<Booking | null>;
   /** Peja označi nedolazak ili ga poništi. */
   setBookingStatus(id: string, status: "confirmed" | "no_show"): Promise<Booking | null>;
   setGcalEventId(id: string, eventId: string): Promise<void>;
@@ -81,6 +84,22 @@ export interface Store {
 }
 
 /* ---------------- Supabase ---------------- */
+
+const hhmm = (t: unknown) => (t ? String(t).slice(0, 5) : null);
+
+/** Stari redovi (prije migracije 0006) imaju samo od-do i pauzu; pretvori ih u periode. */
+function legacyWindows(r: Record<string, unknown>): Window[] {
+  const start = hhmm(r.start_time);
+  const end = hhmm(r.end_time);
+  if (!start || !end) return [];
+  const bs = hhmm(r.break_start);
+  const be = hhmm(r.break_end);
+  if (bs && be && bs > start && be < end && be > bs) return [{ start, end: bs }, { start: be, end }];
+  return [{ start, end }];
+}
+
+const windowsOf = (r: Record<string, unknown>): Window[] =>
+  Array.isArray(r.windows) ? (r.windows as Window[]) : legacyWindows(r);
 
 class SupabaseStore implements Store {
   private db: SupabaseClient;
@@ -117,7 +136,7 @@ class SupabaseStore implements Store {
     this.ok(await this.db.from("weekly_hours").insert(defaultWeekly(b.id)));
     return b;
   }
-  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>) {
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes" | "auto_days_ahead">>) {
     this.ok(await this.db.from("barbers").update(patch).eq("id", id));
   }
 
@@ -169,19 +188,28 @@ class SupabaseStore implements Store {
   }
 
   async getWeekly(barberId: string) {
-    return this.ok(
+    const rows = this.ok(
       await this.db.from("weekly_hours").select("*").eq("barber_id", barberId).order("weekday"),
-    ) as WeeklyHours[];
+    ) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      barber_id: r.barber_id as string,
+      weekday: r.weekday as number,
+      is_open: r.is_open as boolean,
+      windows: windowsOf(r),
+    }));
   }
   async saveWeekly(barberId: string, rows: WeeklyHours[]) {
     this.ok(
       await this.db
         .from("weekly_hours")
-        .upsert(rows.map((r) => ({ ...r, barber_id: barberId })), { onConflict: "barber_id,weekday" }),
+        .upsert(
+          rows.map((r) => ({ barber_id: barberId, weekday: r.weekday, is_open: r.is_open, windows: r.windows })),
+          { onConflict: "barber_id,weekday" },
+        ),
     );
   }
   async getOverrides(barberId: string, fromDay: string, toDay: string) {
-    return this.ok(
+    const rows = this.ok(
       await this.db
         .from("day_overrides")
         .select("*")
@@ -189,10 +217,24 @@ class SupabaseStore implements Store {
         .gte("day", fromDay)
         .lte("day", toDay)
         .order("day"),
-    ) as DayOverride[];
+    ) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      barber_id: r.barber_id as string,
+      day: r.day as string,
+      is_closed: r.is_closed as boolean,
+      windows: r.is_closed ? [] : windowsOf(r),
+      note: (r.note as string | null) ?? null,
+    }));
   }
   async saveOverride(barberId: string, o: DayOverride) {
-    this.ok(await this.db.from("day_overrides").upsert({ ...o, barber_id: barberId }, { onConflict: "barber_id,day" }));
+    this.ok(
+      await this.db
+        .from("day_overrides")
+        .upsert(
+          { barber_id: barberId, day: o.day, is_closed: o.is_closed, windows: o.windows, note: o.note },
+          { onConflict: "barber_id,day" },
+        ),
+    );
   }
   async deleteOverride(barberId: string, day: string) {
     this.ok(await this.db.from("day_overrides").delete().eq("barber_id", barberId).eq("day", day));
@@ -215,10 +257,27 @@ class SupabaseStore implements Store {
   async createBooking(b: NewBooking) {
     return this.ok(await this.db.from("bookings").insert(b).select("*").single()) as Booking;
   }
-  async cancelBooking(id: string, by: "customer" | "admin") {
+  async cancelBooking(id: string, by: "customer" | "admin", reason?: string | null) {
     const r = await this.db
       .from("bookings")
-      .update({ status: "cancelled", cancelled_by: by, cancelled_at: new Date().toISOString() })
+      .update({ status: "cancelled", cancelled_by: by, cancelled_at: new Date().toISOString(), cancel_reason: reason ?? null })
+      .eq("id", id)
+      .eq("status", "confirmed")
+      .select("*")
+      .maybeSingle();
+    return this.ok(r) as Booking | null;
+  }
+  async moveBooking(id: string, startsAt: string, endsAt: string) {
+    const cur = await this.getBooking(id);
+    if (!cur || cur.status !== "confirmed") return null;
+    const r = await this.db
+      .from("bookings")
+      .update({
+        starts_at: startsAt,
+        ends_at: endsAt,
+        moved_from: cur.moved_from ?? cur.starts_at,
+        moved_at: new Date().toISOString(),
+      })
       .eq("id", id)
       .eq("status", "confirmed")
       .select("*")
@@ -314,7 +373,7 @@ type Mem = {
 };
 
 function seed(): Mem {
-  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null };
+  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null, auto_days_ahead: 30 };
   return {
     settings: { ...DEFAULT_SETTINGS },
     barbers: [peja],
@@ -328,11 +387,11 @@ function seed(): Mem {
   };
 }
 
-const g = globalThis as unknown as { __frizerajMem5?: Mem };
+const g = globalThis as unknown as { __frizerajMem6?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    return (g.__frizerajMem5 ??= seed());
+    return (g.__frizerajMem6 ??= seed());
   }
 
   async getSettings() {
@@ -346,12 +405,12 @@ class MemoryStore implements Store {
     return this.m.barbers.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort).map((b) => ({ ...b }));
   }
   async createBarber(name: string) {
-    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null };
+    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null, auto_days_ahead: 30 };
     this.m.barbers.push(b);
     this.m.weekly.set(b.id, defaultWeekly(b.id));
     return { ...b };
   }
-  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes">>) {
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active" | "slot_minutes" | "auto_days_ahead">>) {
     const b = this.m.barbers.find((x) => x.id === id);
     if (b) Object.assign(b, patch);
   }
@@ -458,18 +517,38 @@ class MemoryStore implements Store {
       status: "confirmed",
       cancelled_by: null,
       cancelled_at: null,
+      cancel_reason: null,
+      moved_from: null,
+      moved_at: null,
       gcal_event_id: null,
       created_at: new Date().toISOString(),
     };
     this.m.bookings.push(row);
     return { ...row };
   }
-  async cancelBooking(id: string, by: "customer" | "admin") {
+  async cancelBooking(id: string, by: "customer" | "admin", reason?: string | null) {
     const b = this.m.bookings.find((x) => x.id === id && x.status === "confirmed");
     if (!b) return null;
     b.status = "cancelled";
     b.cancelled_by = by;
     b.cancelled_at = new Date().toISOString();
+    b.cancel_reason = reason ?? null;
+    return { ...b };
+  }
+  async moveBooking(id: string, startsAt: string, endsAt: string) {
+    const b = this.m.bookings.find((x) => x.id === id && x.status === "confirmed");
+    if (!b) return null;
+    if (
+      this.m.bookings.some(
+        (x) => x.id !== id && x.status === "confirmed" && x.barber_id === b.barber_id && Date.parse(x.starts_at) === Date.parse(startsAt),
+      )
+    ) {
+      throw new SlotTakenError();
+    }
+    b.moved_from = b.moved_from ?? b.starts_at;
+    b.moved_at = new Date().toISOString();
+    b.starts_at = startsAt;
+    b.ends_at = endsAt;
     return { ...b };
   }
   async setBookingStatus(id: string, status: "confirmed" | "no_show") {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isDay, isTime } from "./time";
+import { isDay, isTime, toMin } from "./time";
 
 const day = z.string().refine(isDay, "Neispravan datum.");
 const time = z.string().refine(isTime, "Neispravno vrijeme.");
@@ -77,7 +77,13 @@ const hhmmOrNull = z
   .transform((v) => v || null)
   .refine((v) => v === null || isTime(v));
 
-/** Sedmično radno vrijeme jednog frizera. */
+/** Jedan period rada (od-do), npr. 09:00-11:00. Dan može imati do 6 perioda. */
+const windowSchema = z
+  .object({ start: hhmm, end: hhmm })
+  .refine((w) => toMin(w.end) > toMin(w.start), "Kraj perioda mora biti poslije početka.");
+export const windowsSchema = z.array(windowSchema).max(6, "Najviše 6 perioda u danu.");
+
+/** Sedmično radno vrijeme jednog frizera: za svaki dan lista perioda. */
 export const scheduleSchema = z.object({
   barberId: id,
   weekly: z
@@ -85,10 +91,7 @@ export const scheduleSchema = z.object({
       z.object({
         weekday: z.number().int().min(0).max(6),
         is_open: z.boolean(),
-        start_time: hhmm,
-        end_time: hhmm,
-        break_start: hhmmOrNull,
-        break_end: hhmmOrNull,
+        windows: windowsSchema,
       }),
     )
     .length(7),
@@ -110,10 +113,26 @@ export const overrideSchema = z.object({
   barberId: id,
   day,
   is_closed: z.boolean(),
-  start_time: hhmmOrNull,
-  end_time: hhmmOrNull,
+  windows: windowsSchema.optional().transform((v) => v ?? []),
   note: note,
 });
+
+/** Grupno otvaranje, zatvaranje ili vraćanje na redovni raspored za izabrane datume. */
+export const openDaysSchema = z.object({
+  barberId: id,
+  days: z.array(day).min(1, "Izaberi bar jedan dan.").max(120, "Najviše 120 dana odjednom."),
+  mode: z.enum(["open", "close", "reset"]),
+  windows: windowsSchema.optional(),
+  cancelBookings: z.boolean().optional(),
+  reason: z
+    .string()
+    .max(200, "Razlog je predug.")
+    .transform((v) => clean(v) || null)
+    .nullish()
+    .transform((v) => v ?? null),
+});
+
+export const moveSchema = z.object({ id, day, time, force: z.boolean().optional() });
 
 export const serviceSchema = z.object({
   id: id.optional(),
@@ -128,6 +147,8 @@ export const barberSchema = z.object({
   active: z.boolean().optional(),
   /** Trajanje termina ovog frizera u minutama; null = opšte podešavanje. */
   slot_minutes: z.number().int().min(10).max(180).nullable().optional(),
+  /** Koliko dana unaprijed se dani otvaraju sami po redovnom rasporedu (0 = samo ručno otvoreni). */
+  auto_days_ahead: z.number().int().min(0).max(120).optional(),
 });
 
 /** Usluga za jednog frizera: uključena i sopstvena cijena (null = opšta). */

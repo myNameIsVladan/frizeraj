@@ -60,6 +60,13 @@ export function addDays(day: string, n: number): string {
   return t.toISOString().slice(0, 10);
 }
 
+/** Broj dana od a do b (b - a), oba "YYYY-MM-DD". */
+export function diffDays(a: string, b: string): number {
+  const [ya, ma, da] = a.split("-").map(Number);
+  const [yb, mb, db] = b.split("-").map(Number);
+  return Math.round((Date.UTC(yb, mb - 1, db) - Date.UTC(ya, ma - 1, da)) / 86400000);
+}
+
 export function weekdayOf(day: string): number {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();

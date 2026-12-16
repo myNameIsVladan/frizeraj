@@ -40,12 +40,13 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** Peja otkazuje termin: oslobađa se i briše iz Google kalendara. */
+/** Peja otkazuje termin (uz razlog koji vidi i mušterija): oslobađa se i briše iz Google kalendara. */
 export async function DELETE(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Neispravan termin." }, { status: 400 });
-  const b = await cancelByAdmin(id);
+  const reason = (req.nextUrl.searchParams.get("reason") ?? "").slice(0, 200);
+  const b = await cancelByAdmin(id, reason);
   if (!b) return NextResponse.json({ error: "Termin nije pronađen ili je već otkazan." }, { status: 404 });
   return NextResponse.json({ ok: true });
 }

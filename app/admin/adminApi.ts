@@ -1,4 +1,4 @@
-export type AdminBarber = { id: string; name: string; active: boolean; sort: number; slot_minutes: number | null };
+export type AdminBarber = { id: string; name: string; active: boolean; sort: number; slot_minutes: number | null; auto_days_ahead: number };
 export type AdminService = {
   id: string;
   name: string;
@@ -11,21 +11,19 @@ export type AdminService = {
 
 export type BarberServiceRow = { barber_id: string; service_id: string; enabled: boolean; price_eur: number | null };
 
+export type Window = { start: string; end: string };
+
 export type Override = {
   day: string;
   is_closed: boolean;
-  start_time: string | null;
-  end_time: string | null;
+  windows: Window[];
   note: string | null;
 };
 
 export type Weekly = {
   weekday: number;
   is_open: boolean;
-  start_time: string;
-  end_time: string;
-  break_start: string | null;
-  break_end: string | null;
+  windows: Window[];
 };
 
 export type AdminSettings = {
@@ -79,3 +77,50 @@ export async function imageToDataUrl(file: File, max = 720): Promise<string> {
   }
   throw new Error("Slika je prevelika, probaj manju.");
 }
+
+/* ---------- podaci za prikaz dana u adminu ---------- */
+
+export type AdminBooking = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email?: string | null;
+  note: string | null;
+  source: "web" | "admin";
+  status: "confirmed" | "no_show";
+  service_name: string | null;
+  service_price: number | null;
+  customer_id: string | null;
+  starts_at: string;
+  ends_at: string;
+  time: string;
+  endTime: string;
+  minutes: number;
+  started: boolean;
+};
+
+export type Flag = { cancels: number; noShows: number; blocked: boolean };
+
+export type DayData = {
+  day: string;
+  barberId: string;
+  windows: Window[];
+  override: Override | null;
+  slotMinutes: number;
+  slots: { time: string; status: "free" | "taken" | "past"; bookingId: string | null }[];
+  bookings: AdminBooking[];
+  flags: Record<string, Flag>;
+};
+
+export type DayState = {
+  day: string;
+  state: "open" | "closed";
+  source: "override" | "template" | "none";
+  windows: Window[];
+  booked: number;
+};
+
+export const windowsLabel = (ws: Window[]) => (ws.length ? ws.map((w) => `${w.start}–${w.end}`).join(" · ") : "ne radi");
+
+/** Osoba kojoj Peja javlja (otkazan ili pomjeren termin). */
+export type ContactEntry = { name: string; phone: string | null; email: string | null; when: string };

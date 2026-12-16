@@ -1,24 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { WD_FULL, addDaysLocal, dayLabel, todayLocal } from "@/lib/format";
-import { api, euro, type AdminService, type BarberServiceRow, type Override, type Schedule, type Weekly } from "./adminApi";
+import { WD_FULL } from "@/lib/format";
+import AdminDays from "./AdminDays";
+import WindowsEditor from "./WindowsEditor";
+import { api, euro, type AdminService, type BarberServiceRow, type ContactEntry, type Schedule, type Weekly } from "./adminApi";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-/** Sve što se podešava po frizeru: osnovno, usluge i cijene, radno vrijeme, izuzeci. Odmah se vidi na sajtu. */
+const AUTO_OPTIONS: [number, string][] = [
+  [0, "Ništa: dane otvaram sam"],
+  [1, "Samo danas"],
+  [2, "Danas i sjutra"],
+  [3, "Naredna 3 dana"],
+  [7, "Naredna sedmica (7 dana)"],
+  [14, "Naredne 2 sedmice"],
+  [30, "Naredni mjesec (30 dana)"],
+  [60, "Naredna 2 mjeseca"],
+];
+
+/** Sve što se podešava po frizeru: osnovno, otvaranje dana, usluge i cijene, redovno radno vrijeme. */
 export default function AdminBarbers(props: {
   barberId: string;
   setBarberId: (id: string) => void;
   say: (t: string) => void;
   onMetaChange: () => void;
+  onContact: (title: string, people: ContactEntry[]) => void;
 }) {
-  const { barberId, setBarberId, say, onMetaChange } = props;
+  const { barberId, setBarberId, say, onMetaChange, onContact } = props;
   const [s, setS] = useState<Schedule | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
-  const [ov, setOv] = useState<Override>({ day: addDaysLocal(todayLocal(), 1), is_closed: true, start_time: "09:00", end_time: "15:00", note: "" });
+  const [rev, setRev] = useState(0);
 
   const load = useCallback(() => {
     api<Schedule>(`/api/admin/schedule?barber=${barberId}`).then((r) => r.ok && setS(r.data));
@@ -43,7 +57,7 @@ export default function AdminBarbers(props: {
     setBarberId(r.data.barber.id);
   }
 
-  async function saveBarber(patch: { name?: string; active?: boolean; slot_minutes?: number | null }) {
+  async function saveBarber(patch: { name?: string; active?: boolean; slot_minutes?: number | null; auto_days_ahead?: number }) {
     if (!barber) return;
     const r = await api<{ error?: string }>("/api/admin/barbers", {
       method: "POST",
@@ -51,6 +65,7 @@ export default function AdminBarbers(props: {
     });
     say(r.ok ? "Sačuvano." : r.data.error || "Greška.");
     load();
+    setRev((x) => x + 1);
     onMetaChange();
   }
 
@@ -64,20 +79,8 @@ export default function AdminBarbers(props: {
     });
     setBusy(false);
     if (!r.ok) return setErr(r.data.error || "Greška.");
-    say("Radno vrijeme sačuvano.");
-  }
-
-  async function addOverride() {
-    const r = await api<{ error?: string }>("/api/admin/schedule", { method: "POST", body: JSON.stringify({ ...ov, barberId }) });
-    if (!r.ok) return say(r.data.error || "Greška.");
-    say("Sačuvano.");
-    load();
-  }
-
-  async function removeOverride(day: string) {
-    await api(`/api/admin/schedule?day=${day}&barber=${barberId}`, { method: "DELETE" });
-    say("Obrisano.");
-    load();
+    say("Redovno radno vrijeme sačuvano.");
+    setRev((x) => x + 1);
   }
 
   return (
@@ -94,28 +97,25 @@ export default function AdminBarbers(props: {
         ))}
       </div>
 
-      <div className="card">
-        <h3>Novi frizer</h3>
-        <div className="row" style={{ alignItems: "end" }}>
-          <label className="field" style={{ marginBottom: 0 }}>
-            <span className="label">Ime</span>
-            <input className="input input-sm" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="npr. Marko" maxLength={40} />
-          </label>
-          <button className="btn btn-dark btn-sm" style={{ flex: "none" }} onClick={addBarber} disabled={newName.trim().length < 2}>
-            Dodaj
-          </button>
-        </div>
-        <p className="muted" style={{ marginBottom: 0 }}>
-          Novi frizer odmah dobija početno radno vrijeme i sve usluge; sve podešavaš ispod. Mušterije ga vide čim ga dodaš.
-        </p>
-      </div>
+      {barber && (
+        <AdminDays
+          key={`${barberId}-${rev}`}
+          barberId={barberId}
+          barberName={barber.name}
+          weekly={s.weekly}
+          say={say}
+          onChanged={onMetaChange}
+          onContact={(title, people) => onContact(title, people)}
+        />
+      )}
 
       {barber && (
         <BarberBasics
-          key={barber.id}
+          key={`${barber.id}-${barber.auto_days_ahead}-${barber.slot_minutes}-${barber.active}`}
           name={barber.name}
           active={barber.active}
           slot={barber.slot_minutes}
+          auto={barber.auto_days_ahead}
           globalSlot={s.settings.slot_minutes}
           onSave={saveBarber}
         />
@@ -142,107 +142,42 @@ export default function AdminBarbers(props: {
       </div>
 
       <div className="card">
-        <h3>Radno vrijeme{barber ? `: ${barber.name}` : ""}</h3>
+        <h3>Redovno radno vrijeme{barber ? `: ${barber.name}` : ""}</h3>
+        <p className="muted" style={{ marginTop: -4 }}>
+          Ovo je šablon: po njemu se dani otvaraju sami (koliko unaprijed, podešava se gore) i iz njega se prepisuju periodi kad ručno otvaraš dane. Svaki dan može imati više perioda.
+        </p>
         {ORDER.map((wd) => {
           const w = s.weekly.find((x) => x.weekday === wd)!;
-          const hasBreak = Boolean(w.break_start || w.break_end);
           return (
             <div key={wd} className="week-row">
               <label className="switch">
-                <input type="checkbox" checked={w.is_open} onChange={(e) => setW(wd, { is_open: e.target.checked })} />
+                <input type="checkbox" checked={w.is_open} onChange={(e) => setW(wd, { is_open: e.target.checked, windows: e.target.checked && w.windows.length === 0 ? [{ start: "09:00", end: "17:00" }] : w.windows })} />
                 <b style={{ textTransform: "capitalize" }}>{WD_FULL[wd]}</b>
               </label>
-              {w.is_open ? (
-                <div style={{ display: "grid", gap: 6 }}>
-                  <div className="week-times">
-                    <input className="input input-sm" type="time" step={300} value={w.start_time} onChange={(e) => setW(wd, { start_time: e.target.value })} aria-label="Od" />
-                    <span>–</span>
-                    <input className="input input-sm" type="time" step={300} value={w.end_time} onChange={(e) => setW(wd, { end_time: e.target.value })} aria-label="Do" />
-                  </div>
-                  {hasBreak ? (
-                    <div className="week-times">
-                      <input className="input input-sm" type="time" step={300} value={w.break_start || ""} onChange={(e) => setW(wd, { break_start: e.target.value || null })} aria-label="Pauza od" />
-                      <span className="muted">pauza</span>
-                      <input className="input input-sm" type="time" step={300} value={w.break_end || ""} onChange={(e) => setW(wd, { break_end: e.target.value || null })} aria-label="Pauza do" />
-                    </div>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="linkbtn"
-                    style={{ justifySelf: "start" }}
-                    onClick={() => setW(wd, hasBreak ? { break_start: null, break_end: null } : { break_start: "13:00", break_end: "14:00" })}
-                  >
-                    {hasBreak ? "Ukloni pauzu" : "+ Dodaj pauzu"}
-                  </button>
-                </div>
-              ) : (
-                <span className="muted">ne radi</span>
-              )}
+              {w.is_open ? <WindowsEditor value={w.windows} onChange={(windows) => setW(wd, { windows })} presets={false} /> : <span className="muted">ne radi</span>}
             </div>
           );
         })}
         {err && <div className="err">{err}</div>}
         <button className="btn" style={{ marginTop: 10 }} onClick={saveWeekly} disabled={busy}>
-          {busy ? "Čuvam…" : "Sačuvaj radno vrijeme"}
+          {busy ? "Čuvam…" : "Sačuvaj redovno radno vrijeme"}
         </button>
       </div>
 
       <div className="card">
-        <h3>Neradni dani i izuzeci{barber ? `: ${barber.name}` : ""}</h3>
-        <p className="muted" style={{ marginTop: -4 }}>Praznici, odmor ili dan kad radi drugačije.</p>
-        <div className="row">
-          <label className="field">
-            <span className="label">Datum</span>
-            <input className="input input-sm" type="date" value={ov.day} onChange={(e) => setOv({ ...ov, day: e.target.value })} />
+        <h3>Novi frizer</h3>
+        <div className="row" style={{ alignItems: "end" }}>
+          <label className="field" style={{ marginBottom: 0 }}>
+            <span className="label">Ime</span>
+            <input className="input input-sm" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="npr. Marko" maxLength={40} />
           </label>
-          <label className="field">
-            <span className="label">Šta</span>
-            <select className="input input-sm" value={ov.is_closed ? "z" : "o"} onChange={(e) => setOv({ ...ov, is_closed: e.target.value === "z" })}>
-              <option value="z">Ne radi</option>
-              <option value="o">Drugo vrijeme</option>
-            </select>
-          </label>
+          <button className="btn btn-dark btn-sm" style={{ flex: "none" }} onClick={addBarber} disabled={newName.trim().length < 2}>
+            Dodaj
+          </button>
         </div>
-        {!ov.is_closed && (
-          <div className="row">
-            <label className="field">
-              <span className="label">Od</span>
-              <input className="input input-sm" type="time" step={300} value={ov.start_time || ""} onChange={(e) => setOv({ ...ov, start_time: e.target.value })} />
-            </label>
-            <label className="field">
-              <span className="label">Do</span>
-              <input className="input input-sm" type="time" step={300} value={ov.end_time || ""} onChange={(e) => setOv({ ...ov, end_time: e.target.value })} />
-            </label>
-          </div>
-        )}
-        <label className="field">
-          <span className="label">
-            Napomena <span className="muted">(za tebe)</span>
-          </span>
-          <input className="input input-sm" value={ov.note || ""} onChange={(e) => setOv({ ...ov, note: e.target.value })} placeholder="npr. Nova godina" />
-        </label>
-        <button className="btn btn-dark btn-sm" style={{ width: "100%" }} onClick={addOverride}>
-          Dodaj
-        </button>
-
-        {s.overrides.length > 0 && (
-          <div className="list" style={{ marginTop: 14 }}>
-            {s.overrides.map((o) => (
-              <div key={o.day} className="item">
-                <div className="item-b">
-                  <div className="item-name">{dayLabel(o.day)}</div>
-                  <div className="item-meta">
-                    {o.is_closed ? "ne radi" : `${o.start_time}–${o.end_time}`}
-                    {o.note ? ` · ${o.note}` : ""}
-                  </div>
-                </div>
-                <button className="linkbtn" onClick={() => removeOverride(o.day)}>
-                  Obriši
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <p className="muted" style={{ marginBottom: 0 }}>
+          Novi frizer odmah dobija početno radno vrijeme i sve usluge; sve podešavaš gore. Mušterije ga vide čim ga dodaš.
+        </p>
       </div>
     </>
   );
@@ -254,12 +189,15 @@ function BarberBasics(props: {
   name: string;
   active: boolean;
   slot: number | null;
+  auto: number;
   globalSlot: number;
-  onSave: (p: { name?: string; active?: boolean; slot_minutes?: number | null }) => void;
+  onSave: (p: { name?: string; active?: boolean; slot_minutes?: number | null; auto_days_ahead?: number }) => void;
 }) {
   const [name, setName] = useState(props.name);
   const [slot, setSlot] = useState<string>(props.slot === null ? "" : String(props.slot));
-  const dirty = name.trim() !== props.name || slot !== (props.slot === null ? "" : String(props.slot));
+  const [auto, setAuto] = useState(String(props.auto));
+  const dirty = name.trim() !== props.name || slot !== (props.slot === null ? "" : String(props.slot)) || auto !== String(props.auto);
+  const autoOptions = AUTO_OPTIONS.some(([v]) => v === props.auto) ? AUTO_OPTIONS : [...AUTO_OPTIONS, [props.auto, `${props.auto} dana`] as [number, string]];
 
   return (
     <div className="card">
@@ -279,12 +217,29 @@ function BarberBasics(props: {
           ))}
         </select>
       </label>
+      <label className="field">
+        <span className="label">Dani se sami otvaraju po redovnom rasporedu</span>
+        <select className="input" value={auto} onChange={(e) => setAuto(e.target.value)}>
+          {autoOptions.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="muted" style={{ marginTop: -6 }}>
+        Dane van tog raspona mušterije ne vide dok ih ne otvoriš u kalendaru iznad. Dan koji si sam podesio uvijek važi.
+      </p>
       <label className="switch" style={{ marginBottom: 10 }}>
         <input type="checkbox" checked={props.active} onChange={(e) => props.onSave({ active: e.target.checked })} />
         <span>Prikaži na sajtu (mušterije ga mogu izabrati)</span>
       </label>
       {dirty && (
-        <button className="btn btn-sm" style={{ width: "100%" }} onClick={() => props.onSave({ name: name.trim(), slot_minutes: slot === "" ? null : Number(slot) })}>
+        <button
+          className="btn btn-sm"
+          style={{ width: "100%" }}
+          onClick={() => props.onSave({ name: name.trim(), slot_minutes: slot === "" ? null : Number(slot), auto_days_ahead: Number(auto) })}
+        >
           Sačuvaj
         </button>
       )}

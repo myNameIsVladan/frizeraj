@@ -18,6 +18,8 @@ type Item = {
   service: string | null;
   barber: string | null;
   status: CustomerStatus;
+  cancelReason: string | null;
+  movedFrom: { day: string; time: string } | null;
   canCancel: boolean;
 };
 
@@ -194,6 +196,17 @@ export default function ProfileApp({ siteName, address, phone }: { siteName: str
                 </div>
                 {b.note && <div className="item-meta">„{b.note}“</div>}
                 <span className={`status st-${b.status}`}>{STATUS_LABEL[b.status]}</span>
+                {b.status === "upcoming" && b.movedFrom && (
+                  <div className="item-meta" style={{ marginTop: 6 }}>
+                    <span className="chip warn">Pomjeren</span> bio je {dayShort(b.movedFrom.day)} u {b.movedFrom.time}
+                  </div>
+                )}
+                {b.status === "cancelled_by_barber" && (
+                  <div className="item-meta" style={{ marginTop: 6 }}>
+                    {b.cancelReason ? `Razlog: ${b.cancelReason}. ` : ""}
+                    Peja ti se javlja. Možeš i sam da zakažeš novi termin.
+                  </div>
+                )}
                 {b.status === "upcoming" && (
                   <div className="cal-actions">
                     <a

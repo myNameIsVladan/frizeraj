@@ -18,6 +18,8 @@ export type Barber = {
   sort: number;
   /** Trajanje termina ovog frizera; null = opšte podešavanje. */
   slot_minutes: number | null;
+  /** Koliko dana unaprijed se dani otvaraju sami po redovnom rasporedu (0 = samo dani koje Peja otvori). */
+  auto_days_ahead: number;
 };
 
 export type Service = {
@@ -40,22 +42,22 @@ export type BarberService = {
   price_eur: number | null;
 };
 
+/** Jedan period rada u danu, npr. 09:00–11:00. Dan može imati više perioda. */
+export type Window = { start: string; end: string };
+
 export type WeeklyHours = {
   barber_id?: string;
   weekday: number; // 0 = nedjelja ... 6 = subota
   is_open: boolean;
-  start_time: string;
-  end_time: string;
-  break_start: string | null;
-  break_end: string | null;
+  windows: Window[];
 };
 
 export type DayOverride = {
   barber_id?: string;
   day: string;
   is_closed: boolean;
-  start_time: string | null;
-  end_time: string | null;
+  /** Periodi tog dana; prazno kad je dan zatvoren. */
+  windows: Window[];
   note: string | null;
 };
 
@@ -76,6 +78,9 @@ export type Booking = {
   service_price: number | null;
   cancelled_by: "customer" | "admin" | null;
   cancelled_at: string | null;
+  cancel_reason: string | null;
+  moved_from: string | null;
+  moved_at: string | null;
   gcal_event_id: string | null;
   customer_id: string | null;
   email: string | null;
@@ -116,13 +121,6 @@ export type NewBooking = {
   phone: string | null;
   note: string | null;
   source: "web" | "admin";
-};
-
-export type DayHours = {
-  start: string;
-  end: string;
-  breakStart: string | null;
-  breakEnd: string | null;
 };
 
 export type SlotStatus = "free" | "taken" | "past";

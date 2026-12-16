@@ -1,3 +1,5 @@
+import { zonedParts } from "./time";
+
 export const WD_SHORT = ["Ned", "Pon", "Uto", "Sri", "Čet", "Pet", "Sub"];
 export const WD_FULL = ["nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"];
 export const MON = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "avg", "sep", "okt", "nov", "dec"];
@@ -22,6 +24,13 @@ export function dayLabel(day: string) {
 export function dayShort(day: string) {
   const { m, d, wd } = dayParts(day);
   return `${WD_SHORT[wd].toLowerCase()} ${d}. ${MON[m - 1]}`;
+}
+
+/** "petak 18.12. u 16:30" za poruke i prikaze; vrijeme je u zoni salona. */
+export function whenLabel(iso: string) {
+  const p = zonedParts(new Date(iso));
+  const { m, d } = dayParts(p.day);
+  return `${WD_FULL[p.weekday]} ${d}.${m}. u ${p.time}`;
 }
 
 export function addDaysLocal(day: string, n: number) {

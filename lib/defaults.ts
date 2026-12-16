@@ -16,10 +16,7 @@ export function defaultWeekly(barberId: string): WeeklyHours[] {
     barber_id: barberId,
     weekday: d,
     is_open: d !== 0,
-    start_time: "09:00",
-    end_time: d === 6 ? "16:00" : "20:00",
-    break_start: null,
-    break_end: null,
+    windows: [{ start: "09:00", end: d === 6 ? "16:00" : "20:00" }],
   }));
 }
 

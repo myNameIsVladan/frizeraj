@@ -22,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga).
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje), pa `0004_cijene_slike_rucno_blokiranje.sql` (cijene i slike, ručno blokiranje), pa `0005_pocetne_slike_usluga.sql` (početne fotografije usluga), pa `0006_periodi_pomjeranje.sql` (više perioda u danu, pomjeranje, razlog otkazivanja).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -60,8 +60,9 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 
 ## Kako radi
 
-- **Radno vrijeme** po danima u sedmici, sa pauzom; dužina termina (npr. 30 min), koliko unaprijed i koliko najkasnije može da se zakaže.
-- **Izuzeci za datum**: neradni dan (praznik, odmor) ili drugačije radno vrijeme. Tako se dodaju i dodatni termini (npr. radi duže u petak).
+- **Radno vrijeme**: svaki dan ima jedan ili više perioda (npr. 09–11 i 15–17), a ne samo „od–do“. Ima dva sloja: (1) redovni sedmični šablon po frizeru i (2) dani koje Peja sam otvori ili zatvori.
+- **Otvaranje dana** (tab Frizeri → Otvori dane): kalendar u kojem Peja dodirom izabere bilo koje datume (jedan, tri ili cijeli mjesec), podesi periode i otvori ih, zatvori ih ili ih vrati na redovno. Uz to je podešavanje „dani se sami otvaraju po redovnom rasporedu“: 0 = samo dani koje Peja otvori, ili 1/2/3/7/14/30/60 dana unaprijed. Dan koji je Peja sam podesio uvijek važi.
+- **Iskrsne mu nešto**: uz svaki termin su dugmad Pomjeri, Otkaži i Javi. Otkazivanje traži razlog (vidi ga i mušterija u profilu), pomjeranje nudi slobodne sate i upozorava na preklapanje. Cijeli dan se zatvara sa otkazivanjem svih termina odjednom. Posle svake takve akcije ponudi se javljanje mušteriji: poziv, SMS, WhatsApp, Viber ili mejl, sa gotovom porukom koju može da izmijeni. Mušterija u profilu vidi „Otkazao frizer“ sa razlogom, odnosno „Pomjeren“ sa starim vremenom. Pomjeranje se prenosi i u Google kalendar.
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
 - **Nalozi mušterija**: zakazivanje je samo za prijavljene (ime, prezime, mejl, telefon, lozinka; lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon, mejl, frizera i uslugu. Najviše 3 aktivna termina po nalogu.
 - **Frizeri**: Peja je podrazumijevani frizer. U adminu (tab Frizeri) Peja dodaje frizera i za svakog posebno podešava: ime i da li je na sajtu, trajanje termina, koje usluge radi i po kojoj cijeni, radno vrijeme i neradne dane. Sve se odmah vidi na sajtu: mušterija prvo bira frizera, pa vidi samo njegove usluge i cijene i njegove termine.

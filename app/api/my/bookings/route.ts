@@ -34,6 +34,8 @@ export async function GET() {
         service: b.service_name,
         barber: barbers.find((x) => x.id === b.barber_id)?.name ?? null,
         status,
+        cancelReason: b.cancelled_by === "admin" ? b.cancel_reason : null,
+        movedFrom: b.moved_from ? zonedParts(new Date(b.moved_from), tz) : null,
         canCancel: status === "upcoming" && Date.parse(b.starts_at) - now >= settings.cancel_notice_minutes * 60000,
       };
     }),

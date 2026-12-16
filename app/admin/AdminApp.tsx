@@ -1,44 +1,34 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { addDaysLocal, dayLabel, todayLocal } from "@/lib/format";
-import AdminCustomers from "./AdminCustomers";
+import { MESSAGES } from "@/lib/contact";
+import { addDaysLocal, dayLabel, todayLocal, whenLabel } from "@/lib/format";
 import AdminBarbers from "./AdminBarbers";
+import AdminCustomers from "./AdminCustomers";
 import AdminSettings from "./AdminSettings";
-import { api, euro, type AdminBarber, type AdminService } from "./adminApi";
-
-/* ---------------- tipovi ---------------- */
-
-type DayHours = { start: string; end: string; breakStart: string | null; breakEnd: string | null } | null;
-type Override = { day: string; is_closed: boolean; start_time: string | null; end_time: string | null; note: string | null };
-type AdminBooking = {
-  id: string;
-  name: string;
-  phone: string | null;
-  email?: string | null;
-  note: string | null;
-  source: "web" | "admin";
-  status: "confirmed" | "no_show";
-  service_name: string | null;
-  service_price: number | null;
-  customer_id: string | null;
-  time: string;
-  endTime: string;
-  minutes: number;
-  started: boolean;
-};
-type Flag = { cancels: number; noShows: number; blocked: boolean };
-type DayData = {
-  day: string;
-  hours: DayHours;
-  override: Override | null;
-  slotMinutes: number;
-  slots: { time: string; status: "free" | "taken" | "past"; bookingId: string | null }[];
-  bookings: AdminBooking[];
-  flags: Record<string, Flag>;
-};
+import { CancelSheet, CloseDaySheet, ContactSheet, MoveSheet } from "./AdminSheets";
+import WindowsEditor from "./WindowsEditor";
+import {
+  api,
+  euro,
+  windowsLabel,
+  type AdminBarber,
+  type AdminBooking,
+  type AdminService,
+  type ContactEntry,
+  type DayData,
+  type Window,
+} from "./adminApi";
 
 type Tab = "dan" | "novi" | "musterije" | "frizeri" | "opste";
+
+type Sheet =
+  | { kind: "book"; time?: string }
+  | { kind: "hours" }
+  | { kind: "cancel"; b: AdminBooking }
+  | { kind: "move"; b: AdminBooking }
+  | { kind: "close"; bookings: number }
+  | { kind: "contact"; title: string; people: ContactEntry[]; template: string; hint?: string };
 
 export default function AdminApp({ siteName }: { siteName: string }) {
   const [tab, setTab] = useState<Tab>("dan");
@@ -47,12 +37,12 @@ export default function AdminApp({ siteName }: { siteName: string }) {
   const [services, setServices] = useState<AdminService[]>([]);
   const [barberId, setBarberId] = useState("");
   const [toast, setToast] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<null | { kind: "book"; time?: string } | { kind: "hours" }>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
   const [rev, setRev] = useState(0);
 
   const say = useCallback((t: string) => {
     setToast(t);
-    setTimeout(() => setToast(null), 3200);
+    setTimeout(() => setToast(null), 3600);
   }, []);
   const refresh = () => setRev((x) => x + 1);
 
@@ -72,7 +62,11 @@ export default function AdminApp({ siteName }: { siteName: string }) {
     location.reload();
   }
 
+  const openContact = (title: string, people: ContactEntry[], template: string, hint?: string) =>
+    setSheet({ kind: "contact", title, people, template, hint });
+
   const activeBarbers = barbers.filter((b) => b.active);
+  const close = () => setSheet(null);
 
   return (
     <div className="adm">
@@ -101,6 +95,16 @@ export default function AdminApp({ siteName }: { siteName: string }) {
             say={say}
             onBook={(time) => setSheet({ kind: "book", time })}
             onHours={() => setSheet({ kind: "hours" })}
+            onCancel={(b) => setSheet({ kind: "cancel", b })}
+            onMove={(b) => setSheet({ kind: "move", b })}
+            onClose={(n) => setSheet({ kind: "close", bookings: n })}
+            onContact={(b) =>
+              openContact(
+                `Javi: ${b.name}`,
+                [{ name: b.name, phone: b.phone, email: b.email ?? null, when: whenLabel(b.starts_at) }],
+                MESSAGES.general(siteName),
+              )
+            }
             refresh={refresh}
           />
         )}
@@ -125,7 +129,16 @@ export default function AdminApp({ siteName }: { siteName: string }) {
         )}
         {tab === "musterije" && <AdminCustomers say={say} />}
         {tab === "frizeri" && barberId && (
-          <AdminBarbers barberId={barberId} setBarberId={setBarberId} say={say} onMetaChange={loadMeta} />
+          <AdminBarbers
+            barberId={barberId}
+            setBarberId={setBarberId}
+            say={say}
+            onMetaChange={() => {
+              loadMeta();
+              refresh();
+            }}
+            onContact={(title, people) => openContact(title, people, MESSAGES.cancel(siteName, null))}
+          />
         )}
         {tab === "opste" && <AdminSettings say={say} onMetaChange={loadMeta} />}
       </main>
@@ -150,10 +163,10 @@ export default function AdminApp({ siteName }: { siteName: string }) {
       </nav>
 
       {sheet && (
-        <div className="sheet-bg" onClick={() => setSheet(null)}>
+        <div className="sheet-bg" onClick={close}>
           <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <div className="sheet-grip" />
-            {sheet.kind === "book" ? (
+            {sheet.kind === "book" && (
               <>
                 <h3 style={{ margin: "0 0 4px", fontFamily: "var(--f-serif)" }}>Zakaži termin</h3>
                 <p className="muted" style={{ marginTop: 0 }}>{dayLabel(day)}</p>
@@ -164,21 +177,77 @@ export default function AdminApp({ siteName }: { siteName: string }) {
                   services={services.filter((s) => s.active)}
                   say={say}
                   onDone={() => {
-                    setSheet(null);
+                    close();
                     refresh();
                   }}
                 />
               </>
-            ) : (
+            )}
+            {sheet.kind === "hours" && (
               <HoursForm
                 day={day}
                 barberId={barberId}
                 say={say}
                 onDone={() => {
-                  setSheet(null);
+                  close();
                   refresh();
                 }}
               />
+            )}
+            {sheet.kind === "cancel" && (
+              <CancelSheet
+                booking={sheet.b}
+                say={say}
+                onClose={close}
+                onDone={(reason) => {
+                  const b = sheet.b;
+                  refresh();
+                  say("Termin otkazan i oslobođen.");
+                  openContact(
+                    `Javi: ${b.name}`,
+                    [{ name: b.name, phone: b.phone, email: b.email ?? null, when: whenLabel(b.starts_at) }],
+                    MESSAGES.cancel(siteName, reason || null),
+                    "Termin je otkazan. Javi mu da zna prije nego što dođe.",
+                  );
+                }}
+              />
+            )}
+            {sheet.kind === "move" && (
+              <MoveSheet
+                booking={sheet.b}
+                barberId={barberId}
+                day={day}
+                say={say}
+                onClose={close}
+                onDone={(to) => {
+                  const b = sheet.b;
+                  refresh();
+                  say("Termin pomjeren.");
+                  openContact(
+                    `Javi: ${b.name}`,
+                    [{ name: b.name, phone: b.phone, email: b.email ?? null, when: whenLabel(b.starts_at) }],
+                    MESSAGES.move(siteName, whenLabel(to)),
+                    "Termin je pomjeren. Javi mu novo vrijeme; u profilu on vidi da je pomjeren.",
+                  );
+                }}
+              />
+            )}
+            {sheet.kind === "close" && (
+              <CloseDaySheet
+                day={day}
+                barberId={barberId}
+                bookings={sheet.bookings}
+                say={say}
+                onClose={close}
+                onDone={(cancelled) => {
+                  refresh();
+                  if (cancelled.length) openContact("Javi mušterijama koje si otkazao", cancelled, MESSAGES.cancel(siteName, null));
+                  else close();
+                }}
+              />
+            )}
+            {sheet.kind === "contact" && (
+              <ContactSheet title={sheet.title} people={sheet.people} template={sheet.template} hint={sheet.hint} onClose={close} />
             )}
           </div>
         </div>
@@ -203,9 +272,13 @@ function DayTab(props: {
   say: (t: string) => void;
   onBook: (time?: string) => void;
   onHours: () => void;
+  onCancel: (b: AdminBooking) => void;
+  onMove: (b: AdminBooking) => void;
+  onClose: (bookings: number) => void;
+  onContact: (b: AdminBooking) => void;
   refresh: () => void;
 }) {
-  const { day, setDay, barberId, rev, say, onBook, onHours, refresh } = props;
+  const { day, setDay, barberId, rev, say, onBook, onHours, onCancel, onMove, onClose, onContact, refresh } = props;
   const [data, setData] = useState<DayData | null>(null);
 
   useEffect(() => {
@@ -217,13 +290,6 @@ function DayTab(props: {
     };
   }, [day, barberId, rev]);
 
-  async function cancelBooking(b: AdminBooking) {
-    if (!confirm(`Otkazati termin: ${b.name} u ${b.time}? Termin se oslobađa.`)) return;
-    const r = await api<{ error?: string }>(`/api/admin/bookings?id=${b.id}`, { method: "DELETE" });
-    say(r.ok ? "Termin otkazan i oslobođen." : r.data.error || "Greška.");
-    refresh();
-  }
-
   async function setNoShow(b: AdminBooking, noShow: boolean) {
     const r = await api<{ error?: string; flagged?: boolean }>("/api/admin/bookings", {
       method: "PATCH",
@@ -232,16 +298,6 @@ function DayTab(props: {
     if (!r.ok) say(r.data.error || "Greška.");
     else if (r.data.flagged) say("Označeno. Nije došao više puta zaredom: poslato ti je upozorenje, blokiraš u tabu Mušterije.");
     else say(noShow ? "Označeno: nije došao." : "Oznaka poništena.");
-    refresh();
-  }
-
-  async function closeDay() {
-    if (data?.bookings.length && !confirm(`Ovaj dan ima ${data.bookings.length} termina. Oni ostaju, samo se zatvara za nova zakazivanja. Nastaviti?`)) return;
-    const r = await api<{ error?: string }>("/api/admin/schedule", {
-      method: "POST",
-      body: JSON.stringify({ barberId, day, is_closed: true, start_time: null, end_time: null, note: null }),
-    });
-    say(r.ok ? "Dan je zatvoren za zakazivanje." : r.data.error || "Greška.");
     refresh();
   }
 
@@ -262,6 +318,7 @@ function DayTab(props: {
   const isPastDay = day < today;
   const freeCount = data?.slots.filter((s) => s.status === "free").length ?? 0;
   const bookedCount = data?.bookings.filter((b) => b.status === "confirmed").length ?? 0;
+  const open = Boolean(data?.windows.length);
 
   return (
     <>
@@ -273,7 +330,7 @@ function DayTab(props: {
           {day === today ? "Danas" : day === addDaysLocal(today, 1) ? "Sjutra" : dayLabel(day).split(",")[0]}
           <small>
             {dayLabel(day)}
-            {data && (data.hours ? ` · ${data.hours.start}–${data.hours.end}` : " · ne radi")}
+            {data && ` · ${open ? windowsLabel(data.windows) : "ne radi"}`}
           </small>
         </h2>
         <button className="navbtn" onClick={() => setDay(addDaysLocal(day, 1))} aria-label="Sljedeći dan">
@@ -298,7 +355,7 @@ function DayTab(props: {
 
       <div className="list">
         {!data && Array.from({ length: 5 }).map((_, i) => <div key={i} className="skel" style={{ height: 58 }} />)}
-        {data && items.length === 0 && <div className="empty">{data.hours ? "Nema termina za ovaj dan." : "Neradni dan."}</div>}
+        {data && items.length === 0 && <div className="empty">{open ? "Nema termina za ovaj dan." : "Neradni dan."}</div>}
         {items.map((it) => {
           if (it.kind === "f") {
             return (
@@ -354,11 +411,19 @@ function DayTab(props: {
                   </button>
                 ) : (
                   !isPastDay && (
-                    <button className="linkbtn" onClick={() => cancelBooking(b)}>
-                      Otkaži
-                    </button>
+                    <>
+                      <button className="linkbtn" onClick={() => onMove(b)}>
+                        Pomjeri
+                      </button>
+                      <button className="linkbtn" onClick={() => onCancel(b)}>
+                        Otkaži
+                      </button>
+                    </>
                   )
                 )}
+                <button className="linkbtn" onClick={() => onContact(b)}>
+                  Javi
+                </button>
               </div>
             </div>
           );
@@ -373,10 +438,10 @@ function DayTab(props: {
               + Termin van rasporeda
             </button>
             <button className="btn btn-ghost btn-sm" style={{ width: "100%" }} onClick={onHours}>
-              {data.hours ? "Promijeni radno vrijeme za ovaj dan" : "Otvori ovaj dan"}
+              {open ? "Promijeni periode rada za ovaj dan" : "Otvori ovaj dan"}
             </button>
-            {data.hours && (
-              <button className="btn btn-ghost btn-sm" style={{ width: "100%" }} onClick={closeDay}>
+            {open && (
+              <button className="btn btn-ghost btn-sm" style={{ width: "100%" }} onClick={() => onClose(bookedCount)}>
                 Zatvori dan (ne radim)
               </button>
             )}
@@ -515,41 +580,38 @@ function BookingForm(props: {
   );
 }
 
-/* ---------------- posebno radno vrijeme za dan ---------------- */
+/* ---------------- periodi rada za jedan dan ---------------- */
 
 function HoursForm({ day, barberId, say, onDone }: { day: string; barberId: string; say: (t: string) => void; onDone: () => void }) {
-  const [start, setStart] = useState("09:00");
-  const [end, setEnd] = useState("17:00");
+  const [windows, setWindows] = useState<Window[]>([{ start: "09:00", end: "17:00" }]);
   const [err, setErr] = useState<string | null>(null);
 
+  // ako je dan već otvoren, kreni od njegovih perioda
+  useEffect(() => {
+    api<DayData>(`/api/admin/day?day=${day}&barber=${barberId}`).then((r) => {
+      if (r.ok && r.data.windows.length) setWindows(r.data.windows);
+    });
+  }, [day, barberId]);
+
   async function save() {
-    const r = await api<{ error?: string }>("/api/admin/schedule", {
+    const r = await api<{ error?: string }>("/api/admin/open-days", {
       method: "POST",
-      body: JSON.stringify({ barberId, day, is_closed: false, start_time: start, end_time: end, note: null }),
+      body: JSON.stringify({ barberId, days: [day], mode: "open", windows }),
     });
     if (!r.ok) return setErr(r.data.error || "Greška.");
-    say("Radno vrijeme za taj dan sačuvano.");
+    say("Periode rada za taj dan sam sačuvao.");
     onDone();
   }
 
   return (
     <>
-      <h3 style={{ margin: "0 0 4px", fontFamily: "var(--f-serif)" }}>Radno vrijeme za taj dan</h3>
+      <h3 style={{ margin: "0 0 4px", fontFamily: "var(--f-serif)" }}>Periodi rada za taj dan</h3>
       <p className="muted" style={{ marginTop: 0 }}>
-        {dayLabel(day)}. Važi samo za ovaj datum; termini se prave automatski. Ovako se dodaju i dodatni termini (npr. radiš duže).
+        {dayLabel(day)}. Možeš imati više perioda (npr. 09–11 i 15–17). Važi samo za ovaj datum; termini se prave automatski.
       </p>
-      <div className="row">
-        <label className="field">
-          <span className="label">Od</span>
-          <input className="input" type="time" step={300} value={start} onChange={(e) => setStart(e.target.value)} />
-        </label>
-        <label className="field">
-          <span className="label">Do</span>
-          <input className="input" type="time" step={300} value={end} onChange={(e) => setEnd(e.target.value)} />
-        </label>
-      </div>
+      <WindowsEditor value={windows} onChange={setWindows} />
       {err && <div className="err">{err}</div>}
-      <button className="btn" onClick={save}>
+      <button className="btn" style={{ marginTop: 10 }} onClick={save} disabled={!windows.length}>
         Sačuvaj
       </button>
     </>

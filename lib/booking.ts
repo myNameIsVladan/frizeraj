@@ -1,9 +1,9 @@
 import "server-only";
-import { computeSlots, hoursForDay, overlaps } from "./slots";
+import { computeSlots, hoursForDay, normalizeWindows, overlaps } from "./slots";
 import { store } from "./store";
-import { adminLinkLine, bookingLines, gcalCreate, gcalDelete, notifyPeja } from "./notify";
+import { adminLinkLine, bookingLines, gcalCreate, gcalDelete, gcalUpdate, notifyPeja } from "./notify";
 import { computeStreaks } from "./streaks";
-import { addDays, todayIn, weekdayOf, zonedToUtc } from "./time";
+import { addDays, diffDays, isDay, todayIn, weekdayOf, zonedParts, zonedToUtc } from "./time";
 import type { Barber, Booking, Customer, NewBooking } from "./types";
 
 /** Najviše aktivnih (budućih) termina po nalogu, da neko ne zauzme pola kalendara. */
@@ -51,42 +51,48 @@ export async function servicesForBarber(barberId: string): Promise<BarberService
     });
 }
 
-/** Trajanje termina: sopstveno za frizera ako ga ima, inače opšte. */
-async function slotMinutesFor(barberId: string, fallback: number) {
-  const b = (await store().getBarbers(true)).find((x) => x.id === barberId);
-  return b?.slot_minutes ?? fallback;
+/** Da li se dan otvara sam po redovnom rasporedu (u opsegu "automatski N dana unaprijed"). */
+function isAutoDay(day: string, today: string, autoDaysAhead: number) {
+  const d = diffDays(today, day);
+  return d >= 0 && d < autoDaysAhead;
 }
 
-/** Svi podaci za jedan dan jednog frizera: radno vrijeme, termini sa statusom, rezervacije. */
+async function barberOf(barberId: string) {
+  return (await store().getBarbers(true)).find((x) => x.id === barberId) ?? null;
+}
+
+/** Svi podaci za jedan dan jednog frizera: periodi rada, termini sa statusom, rezervacije. */
 export async function loadDay(day: string, barberId: string, now = new Date()) {
   const s = store();
-  const [settings, weekly, overrides] = await Promise.all([
+  const [settings, weekly, overrides, barber] = await Promise.all([
     s.getSettings(),
     s.getWeekly(barberId),
     s.getOverrides(barberId, day, day),
+    barberOf(barberId),
   ]);
   const tz = settings.timezone;
   const { from, to } = dayRange(day, tz);
   const bookings = await s.getBookings(from, to, { barberId });
   const override = overrides[0] ?? null;
-  const hours = hoursForDay(day, weekly, override);
-  const slotMinutes = await slotMinutesFor(barberId, settings.slot_minutes);
+  const auto = isAutoDay(day, todayIn(tz, now), barber?.auto_days_ahead ?? 30);
+  const windows = hoursForDay(day, weekly, override, auto);
+  const slotMinutes = barber?.slot_minutes ?? settings.slot_minutes;
   const slots = computeSlots({
     day,
-    hours,
+    windows,
     slotMinutes,
     bookings,
     now,
     minNoticeMinutes: settings.min_notice_minutes,
     tz,
   });
-  return { settings: { ...settings, slot_minutes: slotMinutes }, hours, override, bookings, slots, tz };
+  return { settings: { ...settings, slot_minutes: slotMinutes }, windows, override, bookings, slots, tz };
 }
 
 /** Pregled narednih dana za javni kalendar (bez ličnih podataka). */
 export async function loadAvailability(barberId: string, now = new Date()) {
   const s = store();
-  const [settings, weekly] = await Promise.all([s.getSettings(), s.getWeekly(barberId)]);
+  const [settings, weekly, barber] = await Promise.all([s.getSettings(), s.getWeekly(barberId), barberOf(barberId)]);
   const tz = settings.timezone;
   const first = todayIn(tz, now);
   const last = addDays(first, settings.horizon_days - 1);
@@ -94,14 +100,15 @@ export async function loadAvailability(barberId: string, now = new Date()) {
     s.getOverrides(barberId, first, last),
     s.getBookings(dayRange(first, tz).from, dayRange(last, tz).to, { barberId }),
   ]);
-  const slotMinutes = await slotMinutesFor(barberId, settings.slot_minutes);
+  const slotMinutes = barber?.slot_minutes ?? settings.slot_minutes;
+  const auto = barber?.auto_days_ahead ?? 30;
   const days = [];
   for (let i = 0; i < settings.horizon_days; i++) {
     const day = addDays(first, i);
-    const hours = hoursForDay(day, weekly, overrides.find((o) => o.day === day));
+    const windows = hoursForDay(day, weekly, overrides.find((o) => o.day === day), isAutoDay(day, first, auto));
     const slots = computeSlots({
       day,
-      hours,
+      windows,
       slotMinutes,
       bookings,
       now,
@@ -111,11 +118,51 @@ export async function loadAvailability(barberId: string, now = new Date()) {
     days.push({
       day,
       weekday: weekdayOf(day),
-      open: Boolean(hours),
+      open: Boolean(windows),
       free: slots.filter((x) => x.status === "free").length,
     });
   }
   return { days, slotMinutes };
+}
+
+export type DayState = {
+  day: string;
+  state: "open" | "closed";
+  /** override = Peja je podesio taj datum; template = otvoren sam po redovnom rasporedu; none = nije otvoren */
+  source: "override" | "template" | "none";
+  windows: { start: string; end: string }[];
+  booked: number;
+};
+
+/** Stanje svakog dana u rasponu, za admin kalendar (otvoreno, zatvoreno, koliko je zakazano). */
+export async function loadDayStates(barberId: string, from: string, to: string, now = new Date()): Promise<DayState[]> {
+  const s = store();
+  const [settings, weekly, barber] = await Promise.all([s.getSettings(), s.getWeekly(barberId), barberOf(barberId)]);
+  const tz = settings.timezone;
+  const today = todayIn(tz, now);
+  const [overrides, bookings] = await Promise.all([
+    s.getOverrides(barberId, from, to),
+    s.getBookings(dayRange(from, tz).from, dayRange(to, tz).to, { barberId }),
+  ]);
+  const perDay = new Map<string, number>();
+  for (const b of bookings) {
+    const d = zonedParts(new Date(b.starts_at), tz).day;
+    perDay.set(d, (perDay.get(d) ?? 0) + 1);
+  }
+  const out: DayState[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    const override = overrides.find((o) => o.day === day) ?? null;
+    const auto = isAutoDay(day, today, barber?.auto_days_ahead ?? 30);
+    const windows = hoursForDay(day, weekly, override, auto);
+    out.push({
+      day,
+      state: windows ? "open" : "closed",
+      source: override ? "override" : windows ? "template" : "none",
+      windows: windows ?? [],
+      booked: perDay.get(day) ?? 0,
+    });
+  }
+  return out;
 }
 
 /** Upis u Google kalendar i obavještenje Peji; greške se samo bilježe da ne obore zakazivanje. */
@@ -289,11 +336,83 @@ export async function cancelByCustomer(customer: Customer, id: string): Promise<
   return { ok: true, booking: done, flagged };
 }
 
-/** Peja otkazuje termin; termin se oslobađa, mušterija to ne vodi sebi u minus. */
-export async function cancelByAdmin(id: string) {
-  const done = await store().cancelBooking(id, "admin");
+/** Peja otkazuje termin: oslobađa se, briše iz Google kalendara; razlog vidi i mušterija u profilu. */
+export async function cancelByAdmin(id: string, reason?: string | null) {
+  const done = await store().cancelBooking(id, "admin", reason?.trim() || null);
   await removeFromGcal(done);
   return done;
+}
+
+export type MoveResult =
+  | { ok: true; booking: Booking; from: string }
+  | { ok: false; code: "notfound" | "overlap" | "taken"; conflicts?: Booking[] };
+
+/** Peja pomjera termin na drugi dan ili sat (isti frizer, ista dužina). Preklapanje traži potvrdu. */
+export async function moveBooking(id: string, day: string, time: string, force: boolean): Promise<MoveResult> {
+  const b = await store().getBooking(id);
+  if (!b || b.status !== "confirmed") return { ok: false, code: "notfound" };
+  const tz = (await store().getSettings()).timezone;
+  const duration = Date.parse(b.ends_at) - Date.parse(b.starts_at);
+  const startsAt = zonedToUtc(day, time, tz);
+  const endsAt = new Date(startsAt.getTime() + duration);
+  const others = (await store().getBookings(startsAt.toISOString(), endsAt.toISOString(), { barberId: b.barber_id })).filter(
+    (x) => x.id !== id,
+  );
+  const conflicts = overlaps(startsAt, endsAt, others);
+  if (conflicts.length && !force) return { ok: false, code: "overlap", conflicts };
+  try {
+    const moved = await store().moveBooking(id, startsAt.toISOString(), endsAt.toISOString());
+    if (!moved) return { ok: false, code: "notfound" };
+    return { ok: true, booking: moved, from: b.starts_at };
+  } catch (e) {
+    if (e instanceof Error && e.message.includes("zauzet")) return { ok: false, code: "taken" };
+    throw e;
+  }
+}
+
+/** Posle pomjeranja ažuriraj događaj u Google kalendaru. */
+export async function afterMoved(b: Booking, tz: string) {
+  if (!b.gcal_event_id) return;
+  await gcalUpdate(b.gcal_event_id, b, tz).catch((e) => console.error("[gcal pomjeranje]", e));
+}
+
+export type ApplyResult = { cancelled: Booking[]; days: number };
+
+/**
+ * Grupno podešavanje dana jednog frizera: otvori sa zadatim periodima, zatvori (uz otkazivanje
+ * zakazanih termina ako Peja to traži) ili vrati na redovni raspored.
+ */
+export async function applyDays(input: {
+  barberId: string;
+  days: string[];
+  mode: "open" | "close" | "reset";
+  windows?: { start: string; end: string }[];
+  cancelBookings?: boolean;
+  reason?: string | null;
+}): Promise<ApplyResult> {
+  const s = store();
+  const tz = (await s.getSettings()).timezone;
+  const today = todayIn(tz);
+  const days = [...new Set(input.days)].filter((d) => isDay(d) && d >= today).sort();
+  const windows = normalizeWindows(input.windows);
+  const cancelled: Booking[] = [];
+  for (const day of days) {
+    if (input.mode === "open") {
+      await s.saveOverride(input.barberId, { day, is_closed: false, windows, note: null });
+    } else if (input.mode === "close") {
+      await s.saveOverride(input.barberId, { day, is_closed: true, windows: [], note: null });
+      if (input.cancelBookings) {
+        const { from, to } = dayRange(day, tz);
+        for (const b of await s.getBookings(from, to, { barberId: input.barberId })) {
+          const done = await cancelByAdmin(b.id, input.reason);
+          if (done) cancelled.push(done);
+        }
+      }
+    } else {
+      await s.deleteOverride(input.barberId, day);
+    }
+  }
+  return { cancelled, days: days.length };
 }
 
 /** Peja označi da se mušterija nije pojavila (ili poništi oznaku). Blokiranje je uvijek ručno: posle niza nedolazaka stiže samo upozorenje. */

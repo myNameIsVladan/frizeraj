@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
     const slots = d.slots
       .filter((s) => s.status !== "past" && Date.parse(s.startsAt) > Date.now())
       .map((s) => ({ time: s.time, status: s.status }));
-    return NextResponse.json({ day, open: Boolean(d.hours), slots }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ day, open: Boolean(d.windows), slots }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error(e);
     return NextResponse.json({ error: "Termini trenutno nisu dostupni." }, { status: 500 });

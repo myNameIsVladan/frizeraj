@@ -251,6 +251,35 @@ textarea.input { min-height: 80px; resize: vertical; }
 .thumb-empty { display: grid; place-items: center; color: var(--bordo); }
 .picker-preview { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 14px; margin-top: 10px; border: 1px solid var(--linija); }
 
+/* ---------- Admin: periodi i kalendar za otvaranje dana ---------- */
+.win-row { display: grid; grid-template-columns: 1fr auto 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.win-x { min-width: 44px; min-height: 44px; font-size: 16px; }
+.chip-btn.preset { min-height: 40px; padding: 6px 12px; font-size: 14px; font-weight: 600; }
+.mg-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 8px; font-family: var(--f-serif), Georgia, serif; font-size: 18px; }
+.mg { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.mg-wd { text-align: center; font-size: 12px; color: var(--kafa-3); padding: 2px 0; text-transform: uppercase; letter-spacing: 0.05em; }
+.mg-day {
+  position: relative; aspect-ratio: 1 / 1; min-height: 44px; border-radius: 10px; border: 1.5px solid var(--linija);
+  background: var(--papir); font-size: 16px; font-weight: 600; display: grid; place-items: center; padding: 0;
+}
+.mg-day.is-closed { background: transparent; color: var(--kafa-3); border-style: dashed; font-weight: 500; }
+.mg-day.is-open { background: #e6f0e1; border-color: #b7d3b2; }
+.mg-day.is-custom { box-shadow: inset 0 -4px 0 var(--bordo-svj); }
+.mg-day.is-today { outline: 2px solid var(--kafa-3); outline-offset: 1px; }
+.mg-day[aria-pressed="true"] { background: var(--kafa); color: var(--krem); border-color: var(--kafa); }
+.mg-day:disabled { opacity: 0.35; cursor: not-allowed; }
+.mg-n { position: absolute; top: 2px; right: 4px; background: var(--bordo); color: #fff; font-size: 10px; border-radius: 99px; padding: 0 5px; line-height: 15px; }
+.mg-legend { font-size: 12px; color: var(--kafa-3); margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--linija); }
+.dot-open { background: #e6f0e1; border-color: #b7d3b2; }
+.dot-custom { background: #e6f0e1; box-shadow: inset 0 -3px 0 var(--bordo-svj); }
+.dot-closed { border-style: dashed; }
+.mg-panel { border-top: 1px solid var(--linija); padding-top: 12px; }
+.contact-person { background: var(--papir); border: 1.5px solid var(--linija); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.contact-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.contact-btns a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1.5px solid var(--kafa); color: var(--kafa); text-decoration: none; font-weight: 600; font-size: 15px; }
+.contact-btns a.primary { background: var(--bordo); border-color: var(--bordo); color: #fff; }
+
 /* ================= ADMIN ================= */
 .adm { min-height: 100dvh; background: var(--krem); padding-bottom: calc(84px + var(--safe-b)); }
 .adm-top {
@@ -303,7 +332,7 @@ textarea.input { min-height: 80px; resize: vertical; }
 .sheet-grip { width: 40px; height: 5px; border-radius: 3px; background: var(--linija); margin: 0 auto 12px; }
 @keyframes up { from { transform: translateY(40px); opacity: 0.4; } }
 @keyframes fade { from { opacity: 0; } }
-.toast { position: fixed; left: 50%; bottom: calc(92px + var(--safe-b)); transform: translateX(-50%); background: var(--kafa); color: var(--krem); padding: 10px 16px; border-radius: 99px; font-size: 14px; z-index: 30; box-shadow: 0 8px 24px -10px #000; animation: fade 0.2s ease; max-width: 90vw; }
+.toast { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); background: var(--kafa); color: var(--krem); padding: 10px 16px; border-radius: 99px; font-size: 14px; z-index: 40; box-shadow: 0 8px 24px -10px #000; animation: fade 0.2s ease; max-width: 90vw; }
 .login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--kafa); }
 .login form { width: 100%; max-width: 360px; background: var(--krem); border-radius: 18px; padding: 24px; text-align: center; }
 .status-dots { display: flex; gap: 8px; flex-wrap: wrap; }

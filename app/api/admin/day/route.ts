@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     day,
     barberId: barber.id,
-    hours: d.hours,
+    windows: d.windows ?? [],
     override: d.override,
     slotMinutes: d.settings.slot_minutes,
     slots,

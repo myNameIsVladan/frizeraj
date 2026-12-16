@@ -153,6 +153,18 @@ export async function gcalCreate(b: Booking, tz: string, barberName?: string): P
   return ((await r.json()) as { id: string }).id;
 }
 
+/** Pomjeren termin: novo vrijeme u istom događaju. */
+export async function gcalUpdate(eventId: string, b: Booking, tz: string) {
+  if (!gcalOn() || !eventId) return;
+  const token = await googleToken();
+  const r = await fetch(`${calUrl()}/${encodeURIComponent(eventId)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ start: { dateTime: b.starts_at, timeZone: tz }, end: { dateTime: b.ends_at, timeZone: tz } }),
+  });
+  if (!r.ok && r.status !== 404 && r.status !== 410) throw new Error(`Google kalendar izmjena ${r.status}`);
+}
+
 export async function gcalDelete(eventId: string) {
   if (!gcalOn() || !eventId) return;
   const token = await googleToken();
