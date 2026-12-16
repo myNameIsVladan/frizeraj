@@ -10,14 +10,27 @@ export const dynamic = "force-dynamic";
 
 const deny = () => NextResponse.json({ error: "Prijavi se." }, { status: 401 });
 
-export async function GET() {
+async function barberOrFirst(id: string | null) {
+  const all = await store().getBarbers(true);
+  return all.find((b) => b.id === id) ?? all.find((b) => b.active) ?? all[0] ?? null;
+}
+
+export async function GET(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const s = store();
-  const settings = await s.getSettings();
+  const [settings, barbers, services] = await Promise.all([s.getSettings(), s.getBarbers(true), s.getServices(true)]);
+  const barber = await barberOrFirst(req.nextUrl.searchParams.get("barber"));
+  if (!barber) return NextResponse.json({ error: "Nema frizera." }, { status: 404 });
   const today = todayIn(settings.timezone);
-  const [weekly, overrides] = await Promise.all([s.getWeekly(), s.getOverrides(today, addDays(today, 365))]);
+  const [weekly, overrides] = await Promise.all([
+    s.getWeekly(barber.id),
+    s.getOverrides(barber.id, today, addDays(today, 365)),
+  ]);
   return NextResponse.json({
     settings,
+    barbers,
+    services,
+    barberId: barber.id,
     weekly: weekly.map((w) => ({
       ...w,
       start_time: hm(w.start_time),
@@ -31,7 +44,7 @@ export async function GET() {
   });
 }
 
-/** Sedmični raspored i podešavanja. */
+/** Sedmični raspored frizera i opšta podešavanja. */
 export async function PUT(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const p = scheduleSchema.safeParse(await req.json().catch(() => null));
@@ -45,7 +58,7 @@ export async function PUT(req: NextRequest) {
     }
   }
   await store().saveSettings(p.data.settings);
-  await store().saveWeekly(p.data.weekly);
+  await store().saveWeekly(p.data.barberId, p.data.weekly.map((w) => ({ ...w })));
   return NextResponse.json({ ok: true });
 }
 
@@ -54,18 +67,21 @@ export async function POST(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const p = overrideSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
-  const o = p.data;
+  const { barberId, ...o } = p.data;
   if (!o.is_closed && (!o.start_time || !o.end_time || toMin(o.end_time) <= toMin(o.start_time))) {
     return NextResponse.json({ error: "Upiši ispravno radno vrijeme za taj dan." }, { status: 400 });
   }
-  await store().saveOverride(o.is_closed ? { ...o, start_time: null, end_time: null } : o);
+  await store().saveOverride(barberId, o.is_closed ? { ...o, start_time: null, end_time: null } : o);
   return NextResponse.json({ ok: true });
 }
 
 export async function DELETE(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const day = req.nextUrl.searchParams.get("day") ?? "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return NextResponse.json({ error: "Neispravan datum." }, { status: 400 });
-  await store().deleteOverride(day);
+  const barber = await barberOrFirst(req.nextUrl.searchParams.get("barber"));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !barber) {
+    return NextResponse.json({ error: "Neispravan zahtjev." }, { status: 400 });
+  }
+  await store().deleteOverride(barber.id, day);
   return NextResponse.json({ ok: true });
 }

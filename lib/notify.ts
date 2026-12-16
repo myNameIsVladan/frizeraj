@@ -6,7 +6,7 @@ import type { Booking } from "./types";
 
 const WD = ["nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"];
 
-export function describe(b: Booking, tz: string) {
+export function describe(b: Pick<Booking, "starts_at" | "ends_at">, tz: string) {
   const s = zonedParts(new Date(b.starts_at), tz);
   const e = zonedParts(new Date(b.ends_at), tz);
   const [y, m, d] = s.day.split("-");
@@ -17,22 +17,41 @@ export function describe(b: Booking, tz: string) {
   };
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/* ---------- Mejl (Resend) ---------- */
-
-export async function sendEmail(b: Booking, tz: string) {
-  if (!config.resendKey || !config.notifyEmail) return "preskočeno";
+/** Linije sa podacima o terminu, za mejl i Telegram. */
+export function bookingLines(b: Booking, tz: string, barberName?: string) {
   const d = describe(b, tz);
+  return [
+    b.name,
+    `${d.when} (${d.range})`,
+    barberName ? `Frizer: ${barberName}` : "",
+    b.service_name ? `Usluga: ${b.service_name}` : "",
+    b.phone ? `Telefon: ${b.phone}` : "",
+    b.email ? `Mejl: ${b.email}` : "",
+    b.note ? `Napomena: ${b.note}` : "",
+  ].filter(Boolean);
+}
+
+/* ---------- Obavještenje Peji: mejl + Telegram ---------- */
+
+export type Notice = { subject: string; title: string; lines: string[] };
+
+async function sendEmail(n: Notice) {
+  if (!config.resendKey || !config.notifyEmail) return;
+  const rows = n.lines
+    .map((l, i) =>
+      i === 0
+        ? `<h1 style="margin:8px 0 12px;font-size:24px">${esc(l)}</h1>`
+        : `<p style="margin:4px 0;font-size:16px">${esc(l)}</p>`,
+    )
+    .join("");
   const html = `
   <div style="font-family:Georgia,serif;background:#EFE4D0;padding:24px;color:#2C1E19">
     <div style="max-width:480px;margin:auto;background:#fff8ec;border:1px solid #d8c7a8;border-radius:12px;padding:24px">
-      <p style="margin:0;color:#8A2338;letter-spacing:.12em;font-size:12px;text-transform:uppercase">Novi termin</p>
-      <h1 style="margin:8px 0 16px;font-size:24px">${esc(b.name)}</h1>
-      <p style="margin:4px 0;font-size:16px"><b>${esc(d.when)}</b> (${d.range})</p>
-      ${b.phone ? `<p style="margin:4px 0;font-size:16px">Telefon: <a href="tel:${esc(b.phone)}" style="color:#8A2338">${esc(b.phone)}</a></p>` : ""}
-      ${b.email ? `<p style="margin:4px 0;font-size:16px">Mejl: ${esc(b.email)}</p>` : ""}
-      ${b.note ? `<p style="margin:12px 0 0;font-size:15px;color:#5a463c">Napomena: ${esc(b.note)}</p>` : ""}
+      <p style="margin:0;color:#8A2338;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(n.title)}</p>
+      ${rows}
     </div>
   </div>`;
   const r = await fetch("https://api.resend.com/emails", {
@@ -41,46 +60,29 @@ export async function sendEmail(b: Booking, tz: string) {
     body: JSON.stringify({
       from: config.resendFrom,
       to: config.notifyEmail.split(",").map((x) => x.trim()),
-      subject: `Novi termin: ${b.name}, ${d.when}`,
+      subject: n.subject,
       html,
     }),
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
-  return "poslato";
 }
 
-/* ---------- Telegram ---------- */
-
-export async function sendTelegram(text: string) {
-  if (!config.telegramToken || !config.telegramChatId) return "preskočeno";
+async function sendTelegram(n: Notice) {
+  if (!config.telegramToken || !config.telegramChatId) return;
+  const [first, ...rest] = n.lines;
+  const text = [`<b>${esc(n.title)}</b>`, `<b>${esc(first ?? "")}</b>`, ...rest.map(esc)].join("\n");
   const r = await fetch(`https://api.telegram.org/bot${config.telegramToken}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: config.telegramChatId, text, parse_mode: "HTML" }),
   });
   if (!r.ok) throw new Error(`Telegram ${r.status}: ${await r.text()}`);
-  return "poslato";
 }
 
-export function telegramCancelled(b: Booking, tz: string) {
-  const d = describe(b, tz);
-  return [`❌ <b>Termin otkazan</b>`, `<b>${esc(b.name)}</b>`, `${esc(d.when)}`, b.phone ? `📞 ${esc(b.phone)}` : ""]
-    .filter(Boolean)
-    .join("\n");
-}
-
-export function telegramNew(b: Booking, tz: string) {
-  const d = describe(b, tz);
-  return [
-    `✂️ <b>Novi termin</b>`,
-    `<b>${esc(b.name)}</b>`,
-    `${esc(d.when)} (${d.range})`,
-    b.phone ? `📞 ${esc(b.phone)}` : "",
-    b.email ? `✉️ ${esc(b.email)}` : "",
-    b.note ? `📝 ${esc(b.note)}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+/** Šalje i mejl i Telegram; greška jednog kanala ne zaustavlja drugi. */
+export async function notifyPeja(n: Notice) {
+  const res = await Promise.allSettled([sendEmail(n), sendTelegram(n)]);
+  for (const r of res) if (r.status === "rejected") console.error("[obavještenje]", r.reason);
 }
 
 /* ---------- Google kalendar (servisni nalog) ---------- */
@@ -119,15 +121,16 @@ const gcalOn = () => Boolean(config.googleEmail && config.googleKey && config.go
 const calUrl = () =>
   `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(config.googleCalendarId)}/events`;
 
-export async function gcalCreate(b: Booking, tz: string): Promise<string | null> {
+export async function gcalCreate(b: Booking, tz: string, barberName?: string): Promise<string | null> {
   if (!gcalOn()) return null;
   const token = await googleToken();
   const r = await fetch(calUrl(), {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      summary: `✂ ${b.name}`,
+      summary: `✂ ${b.name}${b.service_name ? ` · ${b.service_name}` : ""}`,
       description: [
+        barberName ? `Frizer: ${barberName}` : null,
         b.phone ? `Telefon: ${b.phone}` : null,
         b.email ? `Mejl: ${b.email}` : null,
         b.note ? `Napomena: ${b.note}` : null,

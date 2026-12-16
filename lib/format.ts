@@ -38,29 +38,3 @@ export function todayLocal() {
   }).format(new Date());
   return p; // en-CA daje YYYY-MM-DD
 }
-
-/** .ics fajl da mušterija doda termin u svoj kalendar. */
-export function icsFile(o: { title: string; startsAt: string; endsAt: string; location?: string }) {
-  const f = (iso: string) => iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  return [
-    "BEGIN:VCALENDAR",
-    "VERSION:2.0",
-    "PRODID:-//Frizeraj//Zakazivanje//SR",
-    "BEGIN:VEVENT",
-    `UID:${f(o.startsAt)}-${Math.random().toString(36).slice(2)}@frizeraj`,
-    `DTSTAMP:${f(new Date().toISOString())}`,
-    `DTSTART:${f(o.startsAt)}`,
-    `DTEND:${f(o.endsAt)}`,
-    `SUMMARY:${o.title}`,
-    o.location ? `LOCATION:${o.location}` : "",
-    "BEGIN:VALARM",
-    "TRIGGER:-PT1H",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${o.title}`,
-    "END:VALARM",
-    "END:VEVENT",
-    "END:VCALENDAR",
-  ]
-    .filter(Boolean)
-    .join("\r\n");
-}

@@ -2,7 +2,9 @@
 
 Sajt za zakazivanje kod Frizeraj by Peja (Nikšić). Telefon na prvom mjestu: mušterija izabere dan, vrijeme, upiše ime i broj, i gotovo.
 
-- `/`: zakazivanje za mušterije
+- `/`: samo forma za zakazivanje (frizer, usluga, dan, vrijeme, napomena); bez naloga vodi na prijavu
+- `/prijava`: prijava ili pravljenje naloga (posle se vraća na izabrani termin)
+- `/profil`: podaci o nalogu, predstojeći termini i istorija (6 mjeseci) sa statusima, otkazivanje, podsjetnik u kalendar
 - `/admin`: Pejin panel (termini po danima, ručno zakazivanje, radno vrijeme, neradni dani)
 
 Sve radi na besplatnim planovima: **Vercel** (sajt), **Supabase** (baza), **Resend** (mejl), **Telegram** bot, **Google kalendar**.
@@ -20,7 +22,7 @@ Bez `.env.local` aplikacija radi u **demo režimu**: podaci su u memoriji (nesta
 
 ### 1. Supabase (baza)
 1. Napravi projekat na supabase.com (region: Frankfurt).
-2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija).
+2. SQL Editor → pokreni redom `supabase/migrations/0001_init.sql`, pa `0002_customers.sql` (nalozi mušterija), pa `0003_frizeri_usluge_statusi.sql` (frizeri, usluge, statusi, blokiranje).
 3. Project Settings → API: kopiraj **Project URL** u `SUPABASE_URL` i **service_role** ključ u `SUPABASE_SERVICE_ROLE_KEY`.
    Service ključ ide samo na server (Vercel env), nikad u kod ni u browser.
 
@@ -61,10 +63,14 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 - **Radno vrijeme** po danima u sedmici, sa pauzom; dužina termina (npr. 30 min), koliko unaprijed i koliko najkasnije može da se zakaže.
 - **Izuzeci za datum**: neradni dan (praznik, odmor) ili drugačije radno vrijeme. Tako se dodaju i dodatni termini (npr. radi duže u petak).
 - **Ručno zakazivanje** iz admina: za one koji pišu porukom ili zovu, i za naknadni upis. Vrijeme i trajanje su slobodni, može i van rasporeda; ako se preklapa sa postojećim, panel pita.
-- **Nalozi mušterija**: zakazivanje je samo za prijavljene. Nalog se pravi sa imenom, prezimenom, mejlom, telefonom i lozinkom (lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon i mejl. Mušterija ima „Moji termini“ i može da otkaže svoj budući termin (Peja dobija Telegram poruku). Najviše 3 aktivna termina po nalogu.
+- **Nalozi mušterija**: zakazivanje je samo za prijavljene (ime, prezime, mejl, telefon, lozinka; lozinka se čuva samo kao hash). Podaci iz naloga idu u termin, pa Peja u adminu, mejlu i Telegramu vidi ime, telefon, mejl, frizera i uslugu. Najviše 3 aktivna termina po nalogu.
+- **Frizeri i usluge**: Peja je podrazumijevani frizer. Svaki frizer ima svoj kalendar i radno vrijeme. Kad ima samo jednog, mušterija ne vidi izbor frizera. Usluge (Šišanje, Fade, Brada...) su jedan spisak koji Peja uređuje u adminu; svi termini su iste dužine, cijena je neobavezna.
+- **Statusi termina** (profil mušterije): Zakazano, Završeno, Otkazano, Otkazao frizer, Nije došao. Istorija se čuva 6 mjeseci, starije se brišu same.
+- **Otkazivanje**: mušterija može sama do roka koji Peja podesi (podrazumijevano 2 h prije), termin se oslobađa, briše se iz Google kalendara i Peja dobija mejl i Telegram. Kasnije dugme nestaje i piše da pozove.
+- **Nizovi otkazivanja i nedolazaka**: ako neko otkaže 2 puta zaredom, Peja dobija upozorenje i sam odlučuje (Mušterije → Blokiraj). Kad Peja označi „Nije došao“ i to se desi 2 puta zaredom, nalog se automatski blokira (broj se podešava, može i da se isključi); blokirani nalog ne može da zakazuje dok ga Peja ne odblokira. Dolazak prekida niz, a Pejino otkazivanje se ne računa mušteriji u minus.
+- **Podsjetnik**: poslije zakazivanja i u profilu postoji link za Google kalendar i .ics fajl (iPhone, Outlook) sa podsjetnicima dan i sat ranije.
 - **Dvostruko zakazivanje** je spriječeno i u bazi (jedinstven početak termina).
 - Mejl i Telegram stižu za zakazivanja sa sajta; ručni unos ide samo u Google kalendar.
-- Mušterija posle zakazivanja može da doda termin u svoj kalendar (.ics), a podaci su već u nalogu pa se sljedeći put samo prijavi.
 
 ## Provjere
 

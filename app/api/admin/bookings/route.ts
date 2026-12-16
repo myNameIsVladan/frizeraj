@@ -1,22 +1,25 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { isAdmin } from "@/lib/auth";
-import { afterBooked, cancel, createAdminBooking } from "@/lib/booking";
+import { afterBooked, cancelByAdmin, createAdminBooking, markNoShow } from "@/lib/booking";
 import { SlotTakenError, store } from "@/lib/store";
 import { zonedParts } from "@/lib/time";
-import { adminBookingSchema, firstError } from "@/lib/validate";
+import { adminBookingSchema, firstError, statusSchema } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
-/** Ručno zakazivanje (poruka, poziv, naknadni unos). */
+const deny = () => NextResponse.json({ error: "Prijavi se." }, { status: 401 });
+
+/** Ručno zakazivanje (poruka, poziv, naknadni upis). */
 export async function POST(req: NextRequest) {
-  if (!(await isAdmin())) return NextResponse.json({ error: "Prijavi se." }, { status: 401 });
+  if (!(await isAdmin())) return deny();
   const p = adminBookingSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
   const { force, ...input } = p.data;
   try {
     const r = await createAdminBooking(input, Boolean(force));
+    const tz = (await store().getSettings()).timezone;
     if (!r.ok) {
-      const tz = (await store().getSettings()).timezone;
+      if (r.code === "barber") return NextResponse.json({ error: "Frizer nije pronađen." }, { status: 400 });
       return NextResponse.json(
         {
           error: "Preklapa se sa postojećim terminom.",
@@ -26,7 +29,6 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
-    const tz = (await store().getSettings()).timezone;
     after(() => afterBooked(r.booking, tz, false));
     return NextResponse.json({ ok: true, booking: r.booking });
   } catch (e) {
@@ -38,11 +40,22 @@ export async function POST(req: NextRequest) {
   }
 }
 
+/** Peja otkazuje termin: oslobađa se i briše iz Google kalendara. */
 export async function DELETE(req: NextRequest) {
-  if (!(await isAdmin())) return NextResponse.json({ error: "Prijavi se." }, { status: 401 });
+  if (!(await isAdmin())) return deny();
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Neispravan termin." }, { status: 400 });
-  const b = await cancel(id);
+  const b = await cancelByAdmin(id);
   if (!b) return NextResponse.json({ error: "Termin nije pronađen ili je već otkazan." }, { status: 404 });
   return NextResponse.json({ ok: true });
+}
+
+/** Označi nedolazak ili ga poništi. Nakon niza nedolazaka nalog se automatski blokira. */
+export async function PATCH(req: NextRequest) {
+  if (!(await isAdmin())) return deny();
+  const p = statusSchema.safeParse(await req.json().catch(() => null));
+  if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
+  const r = await markNoShow(p.data.id, p.data.status === "no_show");
+  if (!r.booking) return NextResponse.json({ error: "Termin nije pronađen." }, { status: 404 });
+  return NextResponse.json({ ok: true, blocked: r.blocked });
 }

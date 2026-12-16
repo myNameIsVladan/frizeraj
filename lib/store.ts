@@ -2,7 +2,19 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { config, isDemo } from "./config";
-import type { Booking, Customer, DayOverride, NewBooking, NewCustomer, Settings, WeeklyHours } from "./types";
+import { DEFAULT_SERVICES, DEFAULT_SETTINGS, defaultWeekly } from "./defaults";
+import type {
+  Barber,
+  Booking,
+  BookingStatus,
+  Customer,
+  DayOverride,
+  NewBooking,
+  NewCustomer,
+  Service,
+  Settings,
+  WeeklyHours,
+} from "./types";
 
 export class SlotTakenError extends Error {
   constructor() {
@@ -16,25 +28,49 @@ export class EmailTakenError extends Error {
   }
 }
 
+export type BookingQuery = { barberId?: string; statuses?: BookingStatus[] };
+
 export interface Store {
   getSettings(): Promise<Settings>;
   saveSettings(s: Partial<Settings>): Promise<void>;
-  getWeekly(): Promise<WeeklyHours[]>;
-  saveWeekly(rows: WeeklyHours[]): Promise<void>;
-  getOverrides(fromDay: string, toDay: string): Promise<DayOverride[]>;
-  saveOverride(o: DayOverride): Promise<void>;
-  deleteOverride(day: string): Promise<void>;
-  /** Potvrđeni termini koji se preklapaju sa [fromIso, toIso). */
-  getBookings(fromIso: string, toIso: string): Promise<Booking[]>;
+
+  getBarbers(all?: boolean): Promise<Barber[]>;
+  createBarber(name: string): Promise<Barber>;
+  updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>): Promise<void>;
+
+  getServices(all?: boolean): Promise<Service[]>;
+  createService(s: { name: string; price_eur: number | null }): Promise<Service>;
+  updateService(id: string, patch: Partial<Pick<Service, "name" | "price_eur" | "active" | "sort">>): Promise<void>;
+  deleteService(id: string): Promise<void>;
+
+  getWeekly(barberId: string): Promise<WeeklyHours[]>;
+  saveWeekly(barberId: string, rows: WeeklyHours[]): Promise<void>;
+  getOverrides(barberId: string, fromDay: string, toDay: string): Promise<DayOverride[]>;
+  saveOverride(barberId: string, o: DayOverride): Promise<void>;
+  deleteOverride(barberId: string, day: string): Promise<void>;
+
+  /** Termini koji se preklapaju sa [fromIso, toIso). Podrazumijevano samo potvrđeni. */
+  getBookings(fromIso: string, toIso: string, q?: BookingQuery): Promise<Booking[]>;
   getBooking(id: string): Promise<Booking | null>;
   createBooking(b: NewBooking): Promise<Booking>;
-  cancelBooking(id: string): Promise<Booking | null>;
+  cancelBooking(id: string, by: "customer" | "admin"): Promise<Booking | null>;
+  /** Peja označi nedolazak ili ga poništi. */
+  setBookingStatus(id: string, status: "confirmed" | "no_show"): Promise<Booking | null>;
   setGcalEventId(id: string, eventId: string): Promise<void>;
+  /** Briše termine koji su završeni prije zadatog trenutka (čuvamo pola godine). */
+  purgeOldBookings(beforeIso: string): Promise<void>;
+  getBookingsSince(sinceIso: string): Promise<Booking[]>;
+
   createCustomer(c: NewCustomer): Promise<Customer>;
   getCustomerByEmail(email: string): Promise<Customer | null>;
   getCustomerById(id: string): Promise<Customer | null>;
-  /** Potvrđeni termini mušterije koji se ne završavaju prije fromIso. */
+  updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }): Promise<void>;
+  listCustomers(): Promise<Customer[]>;
+  setCustomerBlocked(id: string, blocked: boolean, reason: string | null): Promise<void>;
+  /** Budući potvrđeni termini mušterije. */
   getCustomerBookings(customerId: string, fromIso: string): Promise<Booking[]>;
+  /** Svi termini mušterije (svi statusi) od zadatog trenutka, najnoviji prvi. */
+  getCustomerHistory(customerId: string, sinceIso: string): Promise<Booking[]>;
 }
 
 /* ---------------- Supabase ---------------- */
@@ -53,54 +89,114 @@ class SupabaseStore implements Store {
     }
     return r.data;
   }
+
   async getSettings() {
-    const d = this.ok(await this.db.from("settings").select("*").eq("id", 1).single());
-    return d as Settings;
+    return this.ok(await this.db.from("settings").select("*").eq("id", 1).single()) as Settings;
   }
   async saveSettings(s: Partial<Settings>) {
     this.ok(await this.db.from("settings").update(s).eq("id", 1));
   }
-  async getWeekly() {
-    return this.ok(await this.db.from("weekly_hours").select("*").order("weekday")) as WeeklyHours[];
+
+  async getBarbers(all = false) {
+    let q = this.db.from("barbers").select("*").order("sort").order("created_at");
+    if (!all) q = q.eq("active", true);
+    return this.ok(await q) as Barber[];
   }
-  async saveWeekly(rows: WeeklyHours[]) {
-    this.ok(await this.db.from("weekly_hours").upsert(rows));
+  async createBarber(name: string) {
+    const list = await this.getBarbers(true);
+    const b = this.ok(
+      await this.db.from("barbers").insert({ name, sort: list.length }).select("*").single(),
+    ) as Barber;
+    this.ok(await this.db.from("weekly_hours").insert(defaultWeekly(b.id)));
+    return b;
   }
-  async getOverrides(fromDay: string, toDay: string) {
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>) {
+    this.ok(await this.db.from("barbers").update(patch).eq("id", id));
+  }
+
+  async getServices(all = false) {
+    let q = this.db.from("services").select("*").order("sort").order("name");
+    if (!all) q = q.eq("active", true);
+    const rows = this.ok(await q) as Service[];
+    return rows.map((s) => ({ ...s, price_eur: s.price_eur === null ? null : Number(s.price_eur) }));
+  }
+  async createService(s: { name: string; price_eur: number | null }) {
+    const list = await this.getServices(true);
+    const r = this.ok(
+      await this.db.from("services").insert({ ...s, sort: list.length + 1 }).select("*").single(),
+    ) as Service;
+    return { ...r, price_eur: r.price_eur === null ? null : Number(r.price_eur) };
+  }
+  async updateService(id: string, patch: Partial<Pick<Service, "name" | "price_eur" | "active" | "sort">>) {
+    this.ok(await this.db.from("services").update(patch).eq("id", id));
+  }
+  async deleteService(id: string) {
+    this.ok(await this.db.from("services").delete().eq("id", id));
+  }
+
+  async getWeekly(barberId: string) {
     return this.ok(
-      await this.db.from("day_overrides").select("*").gte("day", fromDay).lte("day", toDay).order("day"),
-    ) as DayOverride[];
+      await this.db.from("weekly_hours").select("*").eq("barber_id", barberId).order("weekday"),
+    ) as WeeklyHours[];
   }
-  async saveOverride(o: DayOverride) {
-    this.ok(await this.db.from("day_overrides").upsert(o));
+  async saveWeekly(barberId: string, rows: WeeklyHours[]) {
+    this.ok(
+      await this.db
+        .from("weekly_hours")
+        .upsert(rows.map((r) => ({ ...r, barber_id: barberId })), { onConflict: "barber_id,weekday" }),
+    );
   }
-  async deleteOverride(day: string) {
-    this.ok(await this.db.from("day_overrides").delete().eq("day", day));
-  }
-  async getBookings(fromIso: string, toIso: string) {
+  async getOverrides(barberId: string, fromDay: string, toDay: string) {
     return this.ok(
       await this.db
-        .from("bookings")
+        .from("day_overrides")
         .select("*")
-        .eq("status", "confirmed")
-        .gt("ends_at", fromIso)
-        .lt("starts_at", toIso)
-        .order("starts_at"),
-    ) as Booking[];
+        .eq("barber_id", barberId)
+        .gte("day", fromDay)
+        .lte("day", toDay)
+        .order("day"),
+    ) as DayOverride[];
+  }
+  async saveOverride(barberId: string, o: DayOverride) {
+    this.ok(await this.db.from("day_overrides").upsert({ ...o, barber_id: barberId }, { onConflict: "barber_id,day" }));
+  }
+  async deleteOverride(barberId: string, day: string) {
+    this.ok(await this.db.from("day_overrides").delete().eq("barber_id", barberId).eq("day", day));
+  }
+
+  async getBookings(fromIso: string, toIso: string, q: BookingQuery = {}) {
+    let query = this.db
+      .from("bookings")
+      .select("*")
+      .in("status", q.statuses ?? ["confirmed"])
+      .gt("ends_at", fromIso)
+      .lt("starts_at", toIso)
+      .order("starts_at");
+    if (q.barberId) query = query.eq("barber_id", q.barberId);
+    return this.ok(await query) as Booking[];
   }
   async getBooking(id: string) {
-    const r = await this.db.from("bookings").select("*").eq("id", id).maybeSingle();
-    return this.ok(r) as Booking | null;
+    return this.ok(await this.db.from("bookings").select("*").eq("id", id).maybeSingle()) as Booking | null;
   }
   async createBooking(b: NewBooking) {
     return this.ok(await this.db.from("bookings").insert(b).select("*").single()) as Booking;
   }
-  async cancelBooking(id: string) {
+  async cancelBooking(id: string, by: "customer" | "admin") {
     const r = await this.db
       .from("bookings")
-      .update({ status: "cancelled" })
+      .update({ status: "cancelled", cancelled_by: by, cancelled_at: new Date().toISOString() })
       .eq("id", id)
       .eq("status", "confirmed")
+      .select("*")
+      .maybeSingle();
+    return this.ok(r) as Booking | null;
+  }
+  async setBookingStatus(id: string, status: "confirmed" | "no_show") {
+    const r = await this.db
+      .from("bookings")
+      .update({ status })
+      .eq("id", id)
+      .in("status", ["confirmed", "no_show"])
       .select("*")
       .maybeSingle();
     return this.ok(r) as Booking | null;
@@ -108,6 +204,15 @@ class SupabaseStore implements Store {
   async setGcalEventId(id: string, eventId: string) {
     this.ok(await this.db.from("bookings").update({ gcal_event_id: eventId }).eq("id", id));
   }
+  async purgeOldBookings(beforeIso: string) {
+    this.ok(await this.db.from("bookings").delete().lt("ends_at", beforeIso));
+  }
+  async getBookingsSince(sinceIso: string) {
+    return this.ok(
+      await this.db.from("bookings").select("*").gte("starts_at", sinceIso).order("starts_at", { ascending: false }).limit(5000),
+    ) as Booking[];
+  }
+
   async createCustomer(c: NewCustomer) {
     const r = await this.db.from("customers").insert(c).select("*").single();
     if (r.error) {
@@ -117,12 +222,25 @@ class SupabaseStore implements Store {
     return r.data as Customer;
   }
   async getCustomerByEmail(email: string) {
-    const r = await this.db.from("customers").select("*").ilike("email", email.replace(/[%_]/g, "\\$&")).maybeSingle();
+    const r = await this.db.from("customers").select("*").ilike("email", email.replace(/[%_\\]/g, "\\$&")).maybeSingle();
     return this.ok(r) as Customer | null;
   }
   async getCustomerById(id: string) {
-    const r = await this.db.from("customers").select("*").eq("id", id).maybeSingle();
-    return this.ok(r) as Customer | null;
+    return this.ok(await this.db.from("customers").select("*").eq("id", id).maybeSingle()) as Customer | null;
+  }
+  async updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }) {
+    this.ok(await this.db.from("customers").update(p).eq("id", id));
+  }
+  async listCustomers() {
+    return this.ok(await this.db.from("customers").select("*").order("created_at", { ascending: false }).limit(1000)) as Customer[];
+  }
+  async setCustomerBlocked(id: string, blocked: boolean, reason: string | null) {
+    this.ok(
+      await this.db
+        .from("customers")
+        .update({ blocked, blocked_reason: blocked ? reason : null, blocked_at: blocked ? new Date().toISOString() : null })
+        .eq("id", id),
+    );
   }
   async getCustomerBookings(customerId: string, fromIso: string) {
     return this.ok(
@@ -135,109 +253,191 @@ class SupabaseStore implements Store {
         .order("starts_at"),
     ) as Booking[];
   }
+  async getCustomerHistory(customerId: string, sinceIso: string) {
+    return this.ok(
+      await this.db
+        .from("bookings")
+        .select("*")
+        .eq("customer_id", customerId)
+        .gte("starts_at", sinceIso)
+        .order("starts_at", { ascending: false }),
+    ) as Booking[];
+  }
 }
 
 /* ---------------- Demo (memorija) ---------------- */
 
 type Mem = {
   settings: Settings;
-  weekly: WeeklyHours[];
+  barbers: Barber[];
+  services: Service[];
+  weekly: Map<string, WeeklyHours[]>;
   overrides: Map<string, DayOverride>;
   bookings: Booking[];
   customers: Customer[];
 };
 
 function seed(): Mem {
-  const weekly: WeeklyHours[] = [0, 1, 2, 3, 4, 5, 6].map((d) => ({
-    weekday: d,
-    is_open: d !== 0,
-    start_time: "09:00",
-    end_time: d === 6 ? "16:00" : "20:00",
-    break_start: null,
-    break_end: null,
-  }));
+  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0 };
   return {
-    settings: { slot_minutes: 30, horizon_days: 30, min_notice_minutes: 60, timezone: "Europe/Podgorica" },
-    weekly,
+    settings: { ...DEFAULT_SETTINGS },
+    barbers: [peja],
+    services: DEFAULT_SERVICES.map((name, i) => ({ id: randomUUID(), name, price_eur: null, active: true, sort: i + 1 })),
+    weekly: new Map([[peja.id, defaultWeekly(peja.id)]]),
     overrides: new Map(),
     bookings: [],
     customers: [],
   };
 }
 
-const g = globalThis as unknown as { __frizerajMem?: Mem };
+const g = globalThis as unknown as { __frizerajMem3?: Mem };
 
 class MemoryStore implements Store {
   private get m(): Mem {
-    const m = (g.__frizerajMem ??= seed());
-    m.customers ??= []; // memorija sačuvana prije dodavanja naloga (samo lokalni dev)
-    return m;
+    return (g.__frizerajMem3 ??= seed());
   }
+
   async getSettings() {
     return { ...this.m.settings };
   }
   async saveSettings(s: Partial<Settings>) {
     Object.assign(this.m.settings, s);
   }
-  async getWeekly() {
-    return this.m.weekly.map((w) => ({ ...w }));
+
+  async getBarbers(all = false) {
+    return this.m.barbers.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort).map((b) => ({ ...b }));
   }
-  async saveWeekly(rows: WeeklyHours[]) {
+  async createBarber(name: string) {
+    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length };
+    this.m.barbers.push(b);
+    this.m.weekly.set(b.id, defaultWeekly(b.id));
+    return { ...b };
+  }
+  async updateBarber(id: string, patch: Partial<Pick<Barber, "name" | "active">>) {
+    const b = this.m.barbers.find((x) => x.id === id);
+    if (b) Object.assign(b, patch);
+  }
+
+  async getServices(all = false) {
+    return this.m.services.filter((s) => all || s.active).sort((a, b) => a.sort - b.sort).map((s) => ({ ...s }));
+  }
+  async createService(s: { name: string; price_eur: number | null }) {
+    const row: Service = { id: randomUUID(), ...s, active: true, sort: this.m.services.length + 1 };
+    this.m.services.push(row);
+    return { ...row };
+  }
+  async updateService(id: string, patch: Partial<Pick<Service, "name" | "price_eur" | "active" | "sort">>) {
+    const s = this.m.services.find((x) => x.id === id);
+    if (s) Object.assign(s, patch);
+  }
+  async deleteService(id: string) {
+    this.m.services = this.m.services.filter((s) => s.id !== id);
+    for (const b of this.m.bookings) if (b.service_id === id) b.service_id = null;
+  }
+
+  async getWeekly(barberId: string) {
+    return (this.m.weekly.get(barberId) ?? defaultWeekly(barberId)).map((w) => ({ ...w }));
+  }
+  async saveWeekly(barberId: string, rows: WeeklyHours[]) {
+    const cur = this.m.weekly.get(barberId) ?? defaultWeekly(barberId);
     for (const r of rows) {
-      const i = this.m.weekly.findIndex((w) => w.weekday === r.weekday);
-      if (i >= 0) this.m.weekly[i] = { ...r };
+      const i = cur.findIndex((w) => w.weekday === r.weekday);
+      if (i >= 0) cur[i] = { ...r, barber_id: barberId };
     }
+    this.m.weekly.set(barberId, cur);
   }
-  async getOverrides(fromDay: string, toDay: string) {
+  async getOverrides(barberId: string, fromDay: string, toDay: string) {
     return [...this.m.overrides.values()]
-      .filter((o) => o.day >= fromDay && o.day <= toDay)
+      .filter((o) => o.barber_id === barberId && o.day >= fromDay && o.day <= toDay)
       .sort((a, b) => a.day.localeCompare(b.day));
   }
-  async saveOverride(o: DayOverride) {
-    this.m.overrides.set(o.day, { ...o });
+  async saveOverride(barberId: string, o: DayOverride) {
+    this.m.overrides.set(`${barberId}|${o.day}`, { ...o, barber_id: barberId });
   }
-  async deleteOverride(day: string) {
-    this.m.overrides.delete(day);
+  async deleteOverride(barberId: string, day: string) {
+    this.m.overrides.delete(`${barberId}|${day}`);
   }
-  async getBookings(fromIso: string, toIso: string) {
+
+  async getBookings(fromIso: string, toIso: string, q: BookingQuery = {}) {
     const f = Date.parse(fromIso);
     const t = Date.parse(toIso);
+    const statuses = q.statuses ?? ["confirmed"];
     return this.m.bookings
-      .filter((b) => b.status === "confirmed" && Date.parse(b.ends_at) > f && Date.parse(b.starts_at) < t)
-      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      .filter(
+        (b) =>
+          statuses.includes(b.status) &&
+          (!q.barberId || b.barber_id === q.barberId) &&
+          Date.parse(b.ends_at) > f &&
+          Date.parse(b.starts_at) < t,
+      )
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((b) => ({ ...b }));
   }
   async getBooking(id: string) {
-    return this.m.bookings.find((b) => b.id === id) ?? null;
+    const b = this.m.bookings.find((x) => x.id === id);
+    return b ? { ...b } : null;
   }
   async createBooking(b: NewBooking) {
-    if (this.m.bookings.some((x) => x.status === "confirmed" && Date.parse(x.starts_at) === Date.parse(b.starts_at))) {
+    if (
+      this.m.bookings.some(
+        (x) => x.status === "confirmed" && x.barber_id === b.barber_id && Date.parse(x.starts_at) === Date.parse(b.starts_at),
+      )
+    ) {
       throw new SlotTakenError();
     }
     const row: Booking = {
       ...b,
       id: randomUUID(),
+      service_id: b.service_id ?? null,
+      service_name: b.service_name ?? null,
       customer_id: b.customer_id ?? null,
       email: b.email ?? null,
       status: "confirmed",
+      cancelled_by: null,
+      cancelled_at: null,
       gcal_event_id: null,
       created_at: new Date().toISOString(),
     };
     this.m.bookings.push(row);
-    return row;
+    return { ...row };
   }
-  async cancelBooking(id: string) {
+  async cancelBooking(id: string, by: "customer" | "admin") {
     const b = this.m.bookings.find((x) => x.id === id && x.status === "confirmed");
     if (!b) return null;
     b.status = "cancelled";
+    b.cancelled_by = by;
+    b.cancelled_at = new Date().toISOString();
+    return { ...b };
+  }
+  async setBookingStatus(id: string, status: "confirmed" | "no_show") {
+    const b = this.m.bookings.find((x) => x.id === id && (x.status === "confirmed" || x.status === "no_show"));
+    if (!b) return null;
+    b.status = status;
     return { ...b };
   }
   async setGcalEventId(id: string, eventId: string) {
     const b = this.m.bookings.find((x) => x.id === id);
     if (b) b.gcal_event_id = eventId;
   }
+  async purgeOldBookings(beforeIso: string) {
+    const t = Date.parse(beforeIso);
+    this.m.bookings = this.m.bookings.filter((b) => Date.parse(b.ends_at) >= t);
+  }
+  async getBookingsSince(sinceIso: string) {
+    const t = Date.parse(sinceIso);
+    return this.m.bookings.filter((b) => Date.parse(b.starts_at) >= t).map((b) => ({ ...b }));
+  }
+
   async createCustomer(c: NewCustomer) {
     if (this.m.customers.some((x) => x.email.toLowerCase() === c.email.toLowerCase())) throw new EmailTakenError();
-    const row: Customer = { ...c, id: randomUUID(), created_at: new Date().toISOString() };
+    const row: Customer = {
+      ...c,
+      id: randomUUID(),
+      blocked: false,
+      blocked_reason: null,
+      blocked_at: null,
+      created_at: new Date().toISOString(),
+    };
     this.m.customers.push(row);
     return { ...row };
   }
@@ -249,11 +449,33 @@ class MemoryStore implements Store {
     const c = this.m.customers.find((x) => x.id === id);
     return c ? { ...c } : null;
   }
+  async updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }) {
+    const c = this.m.customers.find((x) => x.id === id);
+    if (c) Object.assign(c, p);
+  }
+  async listCustomers() {
+    return [...this.m.customers].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((c) => ({ ...c }));
+  }
+  async setCustomerBlocked(id: string, blocked: boolean, reason: string | null) {
+    const c = this.m.customers.find((x) => x.id === id);
+    if (!c) return;
+    c.blocked = blocked;
+    c.blocked_reason = blocked ? reason : null;
+    c.blocked_at = blocked ? new Date().toISOString() : null;
+  }
   async getCustomerBookings(customerId: string, fromIso: string) {
     const f = Date.parse(fromIso);
     return this.m.bookings
       .filter((b) => b.customer_id === customerId && b.status === "confirmed" && Date.parse(b.ends_at) >= f)
-      .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+      .map((b) => ({ ...b }));
+  }
+  async getCustomerHistory(customerId: string, sinceIso: string) {
+    const t = Date.parse(sinceIso);
+    return this.m.bookings
+      .filter((b) => b.customer_id === customerId && Date.parse(b.starts_at) >= t)
+      .sort((a, b) => b.starts_at.localeCompare(a.starts_at))
+      .map((b) => ({ ...b }));
   }
 }
 

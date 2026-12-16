@@ -12,11 +12,22 @@ const note = z
   .transform((v) => v ?? null);
 
 export const phoneRe = /^\+?[0-9][0-9 ()/-]{5,24}$/;
+const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const id = z.string().regex(uuidRe, "Neispravan zapis.");
+const optId = id.nullish().transform((v) => v ?? null);
+
+const firstName = z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(40, "Ime je predugo."));
+const lastName = z.string().transform(clean).pipe(z.string().min(2, "Upiši prezime.").max(40, "Prezime je predugo."));
+const phone = z.string().transform(clean).pipe(z.string().regex(phoneRe, "Upiši ispravan broj telefona."));
+
+/* ---------- mušterija ---------- */
 
 // Ime, mejl i telefon dolaze iz naloga prijavljene mušterije, ne iz forme.
 export const webBookingSchema = z.object({
   day,
   time,
+  barberId: optId,
+  serviceId: optId,
   note,
   website: z.string().max(0).optional(), // zamka za botove
 });
@@ -24,14 +35,11 @@ export const webBookingSchema = z.object({
 const emailNorm = z.string().transform((s) => s.trim().toLowerCase());
 
 export const registerSchema = z.object({
-  first_name: z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(40, "Ime je predugo.")),
-  last_name: z.string().transform(clean).pipe(z.string().min(2, "Upiši prezime.").max(40, "Prezime je predugo.")),
+  first_name: firstName,
+  last_name: lastName,
   email: emailNorm.pipe(z.email("Upiši ispravan mejl.").max(120, "Mejl je predug.")),
-  phone: z.string().transform(clean).pipe(z.string().regex(phoneRe, "Upiši ispravan broj telefona.")),
-  password: z
-    .string()
-    .min(8, "Lozinka mora imati najmanje 8 znakova.")
-    .max(72, "Lozinka je predugačka."),
+  phone,
+  password: z.string().min(8, "Lozinka mora imati najmanje 8 znakova.").max(72, "Lozinka je predugačka."),
   website: z.string().max(0).optional(),
 });
 
@@ -40,10 +48,16 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Upiši lozinku.").max(72),
 });
 
+export const profileSchema = z.object({ first_name: firstName, last_name: lastName, phone });
+
+/* ---------- admin ---------- */
+
 export const adminBookingSchema = z.object({
   day,
   time,
   minutes: z.coerce.number().int().min(5).max(480),
+  barberId: optId,
+  serviceId: optId,
   name: z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(80)),
   phone: z
     .string()
@@ -64,10 +78,14 @@ const hhmmOrNull = z
   .refine((v) => v === null || isTime(v));
 
 export const scheduleSchema = z.object({
+  barberId: id,
   settings: z.object({
     slot_minutes: z.coerce.number().int().min(10).max(180),
     horizon_days: z.coerce.number().int().min(1).max(120),
     min_notice_minutes: z.coerce.number().int().min(0).max(2880),
+    cancel_notice_minutes: z.coerce.number().int().min(0).max(10080),
+    noshow_block_after: z.coerce.number().int().min(0).max(10),
+    cancel_flag_after: z.coerce.number().int().min(0).max(10),
   }),
   weekly: z
     .array(
@@ -84,11 +102,38 @@ export const scheduleSchema = z.object({
 });
 
 export const overrideSchema = z.object({
+  barberId: id,
   day,
   is_closed: z.boolean(),
   start_time: hhmmOrNull,
   end_time: hhmmOrNull,
   note: note,
 });
+
+export const serviceSchema = z.object({
+  id: id.optional(),
+  name: z.string().transform(clean).pipe(z.string().min(2, "Naziv je prekratak.").max(60, "Naziv je predug.")),
+  price_eur: z.number().min(0, "Cijena ne može biti negativna.").max(999).nullable(),
+  active: z.boolean().optional(),
+});
+
+export const barberSchema = z.object({
+  id: id.optional(),
+  name: z.string().transform(clean).pipe(z.string().min(2, "Ime je prekratko.").max(40, "Ime je predugo.")),
+  active: z.boolean().optional(),
+});
+
+export const blockSchema = z.object({
+  id,
+  blocked: z.boolean(),
+  reason: z
+    .string()
+    .max(200)
+    .transform((s) => clean(s) || null)
+    .nullish()
+    .transform((v) => v ?? null),
+});
+
+export const statusSchema = z.object({ id, status: z.enum(["no_show", "confirmed"]) });
 
 export const firstError = (e: z.ZodError) => e.issues[0]?.message ?? "Neispravni podaci.";

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { loadDay } from "@/lib/booking";
+import { loadDay, pickBarber } from "@/lib/booking";
 import { isDay } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,9 @@ export async function GET(req: NextRequest) {
   const day = req.nextUrl.searchParams.get("day");
   if (!isDay(day)) return NextResponse.json({ error: "Neispravan datum." }, { status: 400 });
   try {
-    const d = await loadDay(day);
+    const barber = await pickBarber(req.nextUrl.searchParams.get("barber"));
+    if (!barber) return NextResponse.json({ error: "Frizer nije dostupan." }, { status: 404 });
+    const d = await loadDay(day, barber.id);
     // javno: samo vrijeme i da li je slobodno, bez podataka o mušterijama
     const slots = d.slots
       .filter((s) => s.status !== "past" && Date.parse(s.startsAt) > Date.now())

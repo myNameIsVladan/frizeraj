@@ -72,4 +72,6 @@ export const toPublic = (c: Customer): PublicCustomer => ({
   last_name: c.last_name,
   email: c.email,
   phone: c.phone,
+  blocked: c.blocked,
+  blocked_reason: c.blocked_reason,
 });

@@ -3,9 +3,31 @@ export type Settings = {
   horizon_days: number;
   min_notice_minutes: number;
   timezone: string;
+  /** Do koliko minuta prije termina mušterija može sama da otkaže. */
+  cancel_notice_minutes: number;
+  /** Poslije koliko nedolazaka zaredom se nalog automatski blokira (0 = isključeno). */
+  noshow_block_after: number;
+  /** Poslije koliko otkazivanja zaredom Peja dobija upozorenje (0 = isključeno). */
+  cancel_flag_after: number;
+};
+
+export type Barber = {
+  id: string;
+  name: string;
+  active: boolean;
+  sort: number;
+};
+
+export type Service = {
+  id: string;
+  name: string;
+  price_eur: number | null;
+  active: boolean;
+  sort: number;
 };
 
 export type WeeklyHours = {
+  barber_id?: string;
   weekday: number; // 0 = nedjelja ... 6 = subota
   is_open: boolean;
   start_time: string;
@@ -15,6 +37,7 @@ export type WeeklyHours = {
 };
 
 export type DayOverride = {
+  barber_id?: string;
   day: string;
   is_closed: boolean;
   start_time: string | null;
@@ -22,15 +45,22 @@ export type DayOverride = {
   note: string | null;
 };
 
+export type BookingStatus = "confirmed" | "cancelled" | "no_show";
+
 export type Booking = {
   id: string;
+  barber_id: string;
   starts_at: string;
   ends_at: string;
   name: string;
   phone: string | null;
   note: string | null;
   source: "web" | "admin";
-  status: "confirmed" | "cancelled";
+  status: BookingStatus;
+  service_id: string | null;
+  service_name: string | null;
+  cancelled_by: "customer" | "admin" | null;
+  cancelled_at: string | null;
   gcal_event_id: string | null;
   customer_id: string | null;
   email: string | null;
@@ -44,15 +74,24 @@ export type Customer = {
   email: string;
   phone: string;
   password_hash: string;
+  blocked: boolean;
+  blocked_reason: string | null;
+  blocked_at: string | null;
   created_at: string;
 };
 
 /** Podaci o mušteriji koji smiju do browsera (bez hasha lozinke). */
-export type PublicCustomer = Pick<Customer, "id" | "first_name" | "last_name" | "email" | "phone">;
+export type PublicCustomer = Pick<
+  Customer,
+  "id" | "first_name" | "last_name" | "email" | "phone" | "blocked" | "blocked_reason"
+>;
 
 export type NewCustomer = Pick<Customer, "first_name" | "last_name" | "email" | "phone" | "password_hash">;
 
 export type NewBooking = {
+  barber_id: string;
+  service_id?: string | null;
+  service_name?: string | null;
   customer_id?: string | null;
   email?: string | null;
   starts_at: string;
