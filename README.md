@@ -80,3 +80,10 @@ U adminu, kartica **Raspored** → Obavještenja pokazuje šta je podešeno.
 pnpm test
 pnpm build
 ```
+
+## Planirano (još nije urađeno)
+
+- **Pregled „Svi frizeri“** u tabu Termini: jedan dan, kolona za svakog frizera, da se vidi ko je gdje bez prebacivanja.
+- **Posebne prijave po frizeru**: svaki frizer vidi samo svoje termine, a Peja sve. Sada postoji jedna zajednička admin lozinka.
+- **Automatska obavještenja mušteriji** (potvrda zakazivanja, otkazan ili pomjeren termin, podsjetnik prije termina), najlakše mejlom preko Resend-a kad se poveže sopstveni domen. Do tada Peja javlja ručno dugmadima Javi (poziv, SMS, WhatsApp, Viber, mejl).
+- Obnavljanje zaboravljene lozinke (traži slanje mejlova).
