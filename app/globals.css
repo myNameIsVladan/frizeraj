@@ -432,6 +432,21 @@ body {
 .card, .item, .ticket, .who { background: linear-gradient(180deg, rgba(74, 54, 45, 0.5), rgba(58, 42, 35, 0.9)); }
 .item.free { background: transparent; }
 
+/* ---- Poravnanje ---- */
+/* prvi dan počinje na istoj liniji kao polja iznad (scroll-snap poštuje padding) */
+.days { scroll-padding-inline: 16px; }
+.step-h { align-items: center; }
+.step-n {
+  display: flex; align-items: center; justify-content: center; padding: 0; transform: none;
+  font-family: var(--sans); font-weight: 700; font-size: 14px; line-height: 1; font-variant-numeric: lining-nums tabular-nums;
+}
+.pill, .userbar button, .adm-top button, .linkbox, .btn {
+  display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1;
+}
+.btn, .linkbox { display: flex; }
+.btn-sm { display: inline-flex; }
+.pill { padding-top: 0; padding-bottom: 0; }
+
 /* ---- Razmaci i centriranje ---- */
 .wrap { padding-top: 4px; }
 .wrap > .card, .wrap > .step, .wrap > .authbox, .wrap > .done { margin: 16px 0 0; }
