@@ -378,3 +378,56 @@ textarea.input { min-height: 80px; resize: vertical; }
 .chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .chip.warn { background: #4a3a14; border-color: #7d6424; color: #f3dfa6; }
 .item.s-no_show { border-left: 5px solid var(--bordo-svj); background: #3d2229; }
+
+/* ================= Dorada izgleda ================= */
+body {
+  background:
+    radial-gradient(900px 420px at 50% -120px, rgba(196, 88, 108, 0.16), transparent 70%),
+    radial-gradient(circle at 1px 1px, rgba(239, 228, 208, 0.045) 1px, transparent 0) 0 0 / 22px 22px,
+    var(--kafa);
+  background-attachment: fixed;
+}
+.adm, .login { background: transparent; }
+
+/* koraci kao kartice */
+.step {
+  margin-top: 18px; padding: 16px 16px 18px;
+  background: linear-gradient(180deg, rgba(74, 54, 45, 0.55), rgba(58, 42, 35, 0.55));
+  border: 1.5px solid var(--linija); border-radius: 20px;
+}
+.wrap > .step:first-of-type { margin-top: 16px; }
+.step-h { margin-bottom: 14px; }
+.step-n { width: 28px; height: 28px; font-family: var(--f-serif), Georgia, serif; font-size: 15px; outline: 2px solid var(--bordo-svj); outline-offset: 2px; transform: translateY(2px); }
+.step-t { font-size: 20px; letter-spacing: 0.01em; }
+.page-t { margin-top: 26px; }
+.day, .time, .chip-btn, .picker-btn { background: var(--kafa-in); }
+.day[aria-pressed="true"], .time[aria-pressed="true"], .chip-btn[aria-pressed="true"] { background: var(--krem); }
+.day:disabled, .time:disabled { background: transparent; }
+.day[aria-pressed="true"] { transform: translateY(-2px); }
+.hero-sub::before, .hero-sub::after { content: "✦"; color: var(--bordo-svj); font-size: 11px; margin: 0 10px; vertical-align: 2px; }
+
+/* donja traka: tamna, ne bijela */
+.bar {
+  background: rgba(34, 22, 15, 0.94); color: var(--krem);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--linija);
+}
+.bar::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: repeating-linear-gradient(-45deg, var(--bordo) 0 8px, var(--kafa) 8px 16px); }
+.bar-hint { color: var(--tekst-2); }
+.bar .btn-ghost { color: var(--krem); border-color: var(--linija); }
+.btn:disabled { background: var(--kafa-3); color: var(--tekst-2); }
+.btn:not(:disabled) { background: linear-gradient(180deg, var(--bordo-2), var(--bordo)); border: 1px solid var(--bordo-svj); }
+.btn-ghost:not(:disabled), .btn-dark:not(:disabled) { border: 1.5px solid var(--linija); }
+.btn-dark:not(:disabled) { background: var(--kafa-3); }
+
+/* admin donji meni: tamni */
+.tabs { background: rgba(34, 22, 15, 0.96); border-top: 1px solid var(--linija); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tabs::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: repeating-linear-gradient(-45deg, var(--bordo) 0 8px, var(--kafa) 8px 16px); }
+.tab { color: var(--tekst-2); }
+.tab[aria-current="page"] { color: var(--krem); }
+.tab[aria-current="page"]::before { background: var(--bordo-svj); }
+
+/* podnožje stranice */
+.foot { margin-top: 28px; padding-top: 18px; border-top: 1px dashed var(--linija); font-family: var(--f-serif), Georgia, serif; }
+.card, .item, .ticket, .who { background: linear-gradient(180deg, rgba(74, 54, 45, 0.5), rgba(58, 42, 35, 0.9)); }
+.item.free { background: transparent; }
