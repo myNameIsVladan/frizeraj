@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { barberName } from "@/lib/booking";
 import { buildIcs } from "@/lib/calendar";
+import { ADDRESS, MAPS_URL, PHONE } from "@/lib/kontakt";
 import { currentCustomer } from "@/lib/customer-auth";
 import { store } from "@/lib/store";
 
@@ -22,8 +23,8 @@ export async function GET(req: NextRequest) {
     title: `${site}: ${b.service_name ?? "šišanje"}`,
     startsAt: b.starts_at,
     endsAt: b.ends_at,
-    location: process.env.NEXT_PUBLIC_ADDRESS || "Nikšić",
-    details: who ? `Frizer: ${who}` : undefined,
+    location: ADDRESS,
+    details: [who ? `Frizer: ${who}` : "", `Telefon: ${PHONE}`, `Lokacija: ${MAPS_URL}`].filter(Boolean).join("\n"),
   });
   return new NextResponse(ics, {
     headers: {

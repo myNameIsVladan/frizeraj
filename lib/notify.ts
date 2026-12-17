@@ -3,6 +3,7 @@ import { createSign } from "node:crypto";
 import { config } from "./config";
 import { mailEnabled, sendMail } from "./mail";
 import { zonedParts } from "./time";
+import { MAPS_URL, PHONE, PHONE_TEL, SITE_URL } from "./kontakt";
 import type { Booking } from "./types";
 
 const WD = ["nedjelja", "ponedjeljak", "utorak", "srijeda", "četvrtak", "petak", "subota"];
@@ -17,6 +18,8 @@ export function describe(b: Pick<Booking, "starts_at" | "ends_at">, tz: string) 
     day: s.day,
   };
 }
+
+const contactFooter = `<p style="margin:20px 0 0;padding-top:14px;border-top:1px dashed #d8c7a8;font-size:14px;color:#5a463c">Frizeraj by Peja, Nikšić<br>Telefon: <a href="${PHONE_TEL}" style="color:#3D7A59">${PHONE}</a><br><a href="${MAPS_URL}" style="color:#3D7A59">Lokacija na mapi</a></p>`;
 
 const esc = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -57,8 +60,10 @@ async function sendEmail(n: Notice) {
   const html = `
   <div style="font-family:Georgia,serif;background:#EFE4D0;padding:24px;color:#2C1E19">
     <div style="max-width:480px;margin:auto;background:#fff8ec;border:1px solid #d8c7a8;border-radius:12px;padding:24px">
-      <p style="margin:0;color:#8A2338;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(n.title)}</p>
+      <p style="margin:0 0 14px"><img src="${SITE_URL}/logo/rijec-kafena.png" alt="Frizeraj by Peja" width="160" style="display:block;height:auto;border:0"></p>
+      <p style="margin:0;color:#3D7A59;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(n.title)}</p>
       ${rows}
+      ${contactFooter}
     </div>
   </div>`;
   await sendMail({
@@ -96,10 +101,12 @@ export async function sendCustomerEmail(o: { to: string; subject: string; title:
   const html = `
   <div style="font-family:Georgia,serif;background:#EFE4D0;padding:24px;color:#2C1E19">
     <div style="max-width:480px;margin:auto;background:#fff8ec;border:1px solid #d8c7a8;border-radius:12px;padding:24px">
-      <p style="margin:0;color:#8A2338;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(o.title)}</p>
+      <p style="margin:0 0 14px"><img src="${SITE_URL}/logo/rijec-kafena.png" alt="Frizeraj by Peja" width="160" style="display:block;height:auto;border:0"></p>
+      <p style="margin:0;color:#3D7A59;letter-spacing:.12em;font-size:12px;text-transform:uppercase">${esc(o.title)}</p>
       <p style="margin:12px 0 20px;font-size:16px;line-height:1.5">${esc(o.text)}</p>
-      <p style="margin:0 0 20px"><a href="${esc(o.url)}" style="display:inline-block;background:#8A2338;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold">${esc(o.button)}</a></p>
+      <p style="margin:0 0 20px"><a href="${esc(o.url)}" style="display:inline-block;background:#3D7A59;color:#fff;text-decoration:none;padding:14px 22px;border-radius:10px;font-weight:bold">${esc(o.button)}</a></p>
       <p style="margin:0;font-size:13px;color:#5a463c">Ako dugme ne radi, otvori ovaj link: <br><span style="word-break:break-all">${esc(o.url)}</span></p>
+      ${contactFooter}
     </div>
   </div>`;
   await sendMail({ to: [o.to], subject: o.subject, html });

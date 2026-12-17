@@ -14,6 +14,9 @@ const lobster = Lobster({ subsets: ["latin", "latin-ext"], weight: "400", variab
 const site = process.env.NEXT_PUBLIC_SITE_NAME || "Frizeraj";
 
 export const metadata: Metadata = {
+  applicationName: site,
+  appleWebApp: { capable: true, title: site, statusBarStyle: "black-translucent" },
+  formatDetection: { telephone: false },
   title: `${site} · zakaži termin`,
   description: `Zakaži šišanje kod ${site} by Peja u Nikšiću za par sekundi, sa telefona.`,
   openGraph: { title: `${site} · zakaži termin`, description: "Izaberi dan i vrijeme, upiši ime i broj. Gotovo." },

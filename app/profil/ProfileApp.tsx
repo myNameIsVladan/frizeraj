@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
+import { MAPS_URL, PHONE } from "@/lib/kontakt";
 import { dayLabel, dayShort } from "@/lib/format";
 import { STATUS_LABEL, type CustomerStatus } from "@/lib/streaks";
 import VerifyBanner from "../VerifyBanner";
@@ -226,7 +227,7 @@ export default function ProfileApp({ siteName, address, phone }: { siteName: str
                         startsAt: b.startsAt,
                         endsAt: b.endsAt,
                         location: address,
-                        details: b.barber ? `Frizer: ${b.barber}` : undefined,
+                        details: [b.barber ? `Frizer: ${b.barber}` : "", `Telefon: ${PHONE}`, `Lokacija: ${MAPS_URL}`].filter(Boolean).join("\n"),
                       })}
                       target="_blank"
                       rel="noopener noreferrer"

@@ -17,7 +17,7 @@ export default function SiteHeader({ siteName }: { siteName: string }) {
   return (
     <header className="topbar">
       <Link href="/" className="topbar-brand" aria-label={`${siteName} by Peja, početna`}>
-        <span className="brand-name">{siteName}</span>
+        <img className="brand-logo" src="/logo/rijec-kafena.png" alt={siteName} width={156} height={38} />
         <span className="brand-by">by Peja</span>
       </Link>
       <nav aria-label="Nalog">

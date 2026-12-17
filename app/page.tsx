@@ -1,6 +1,7 @@
 import { servicesForBarber } from "@/lib/booking";
 import { store } from "@/lib/store";
 import Booking from "./Booking";
+import { ADDRESS, MAPS_URL, PHONE } from "@/lib/kontakt";
 import SiteHeader from "./SiteHeader";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,9 @@ export default async function Home() {
       <SiteHeader siteName={siteName} />
       <Booking
         siteName={siteName}
-        address={process.env.NEXT_PUBLIC_ADDRESS || "Nikšić"}
-        phone={process.env.NEXT_PUBLIC_PHONE || ""}
+        address={ADDRESS}
+        phone={PHONE}
+        mapsUrl={MAPS_URL}
         barbers={withServices}
       />
     </>

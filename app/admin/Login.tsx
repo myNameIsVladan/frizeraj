@@ -25,9 +25,7 @@ export default function Login({ demo }: { demo: boolean }) {
     <main className="login">
       <form onSubmit={submit}>
         <div className="brand" style={{ marginBottom: 18 }}>
-          <span className="brand-name" style={{ fontSize: 36 }}>
-            Frizeraj
-          </span>
+          <img src="/logo/pun-krem.png" alt="Frizeraj by Peja" width={190} height={234} style={{ display: "block", maxWidth: "100%", height: "auto" }} />
           <span className="brand-by">admin</span>
         </div>
         <label className="field" style={{ textAlign: "left" }}>

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
+import { MAPS_URL, PHONE } from "@/lib/kontakt";
 import { MON, WD_SHORT, dayLabel, dayParts, dayShort } from "@/lib/format";
 import Dropdown, { Avatar } from "./Dropdown";
 import VerifyBanner from "./VerifyBanner";
@@ -21,9 +22,10 @@ export default function Booking(props: {
   siteName: string;
   address: string;
   phone: string;
+  mapsUrl?: string;
   barbers: Barber[];
 }) {
-  const { siteName, address, phone, barbers } = props;
+  const { siteName, address, phone, mapsUrl, barbers } = props;
   const router = useRouter();
 
   const [me, setMe] = useState<Me>(undefined); // undefined = učitava se
@@ -187,7 +189,7 @@ export default function Booking(props: {
       startsAt: done.startsAt,
       endsAt: done.endsAt,
       location: address,
-      details: done.barber ? `Frizer: ${done.barber}` : undefined,
+      details: [done.barber ? `Frizer: ${done.barber}` : "", `Telefon: ${PHONE}`, `Lokacija: ${MAPS_URL}`].filter(Boolean).join("\n"),
     });
     return (
       <main className="wrap">
@@ -220,8 +222,24 @@ export default function Booking(props: {
             )}
             <div className="ticket-row">
               <span>Gdje</span>
-              <b>{address}</b>
+              <b>
+                {mapsUrl ? (
+                  <a href={mapsUrl} target="_blank" rel="noopener noreferrer">
+                    {address} · mapa
+                  </a>
+                ) : (
+                  address
+                )}
+              </b>
             </div>
+            {phone && (
+              <div className="ticket-row">
+                <span>Telefon</span>
+                <b>
+                  <a href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
+                </b>
+              </div>
+            )}
           </div>
           <div className="stack">
             <p className="muted" style={{ margin: 0 }}>Podsjetnik za šišanje:</p>
@@ -238,7 +256,7 @@ export default function Booking(props: {
               Zakaži još jedan termin
             </button>
             {phone && (
-              <a className="linkbtn" href={`tel:${phone.replace(/\s/g, "")}`} style={{ textAlign: "center", textDecoration: "none" }}>
+              <a className="linkbtn" href={`tel:${phone.replace(/[^\d+]/g, "")}`} style={{ textAlign: "center", textDecoration: "none" }}>
                 Ne možeš doći? Pozovi
               </a>
             )}
@@ -382,13 +400,19 @@ export default function Booking(props: {
         </section>
 
         <footer className="foot">
-          {address}
-          {phone && (
-            <>
-              {" · "}
-              <a href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a>
-            </>
-          )}
+          <div className="foot-btns">
+            {phone && (
+              <a className="foot-btn" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>
+                <span aria-hidden>✆</span> {phone}
+              </a>
+            )}
+            {mapsUrl && (
+              <a className="foot-btn" href={mapsUrl} target="_blank" rel="noopener noreferrer">
+                <span aria-hidden>⌖</span> Lokacija
+              </a>
+            )}
+          </div>
+          <div className="foot-addr">{address}</div>
         </footer>
       </main>
 

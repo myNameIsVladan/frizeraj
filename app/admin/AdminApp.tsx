@@ -73,7 +73,10 @@ export default function AdminApp({ siteName }: { siteName: string }) {
   return (
     <div className="adm">
       <header className="adm-top">
-        <span className="brand-name">{siteName}</span>
+        <span className="adm-brand">
+          <img className="brand-logo" src="/logo/rijec-kafena.png" alt={siteName} width={156} height={38} />
+          <span className="brand-by">admin</span>
+        </span>
         <button onClick={logout}>Odjava</button>
       </header>
 
