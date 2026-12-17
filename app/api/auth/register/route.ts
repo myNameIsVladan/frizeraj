@@ -1,5 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { isDemo } from "@/lib/config";
+import { notifyPeja } from "@/lib/notify";
 import { autoVerify, sendVerification } from "@/lib/verify";
 import { cookieOptions, customerSession, hashPassword, toPublic, USER_COOKIE } from "@/lib/customer-auth";
 import { EmailTakenError, store } from "@/lib/store";
@@ -16,6 +17,14 @@ export async function POST(req: NextRequest) {
   try {
     const verified = autoVerify(isDemo);
     const customer = await store().createCustomer({ ...data, password_hash: await hashPassword(password), email_verified: verified });
+    // obavještenje vlasniku: ko se registrovao
+    after(() =>
+      notifyPeja({
+        subject: `Novi nalog: ${customer.first_name} ${customer.last_name}`,
+        title: "👤 Novi nalog",
+        lines: [`${customer.first_name} ${customer.last_name}`, `Telefon: ${customer.phone}`, `Mejl: ${customer.email}`],
+      }),
+    );
     if (!verified) {
       const origin = req.nextUrl.origin;
       after(() => sendVerification(customer, origin).catch((e) => console.error("[potvrda mejla]", e)));
