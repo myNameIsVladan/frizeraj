@@ -431,3 +431,46 @@ body {
 .foot { margin-top: 28px; padding-top: 18px; border-top: 1px dashed var(--linija); font-family: var(--f-serif), Georgia, serif; }
 .card, .item, .ticket, .who { background: linear-gradient(180deg, rgba(74, 54, 45, 0.5), rgba(58, 42, 35, 0.9)); }
 .item.free { background: transparent; }
+
+/* ---- Razmaci i centriranje ---- */
+.wrap { padding-top: 4px; }
+.wrap > .card, .wrap > .step, .wrap > .authbox, .wrap > .done { margin: 16px 0 0; }
+.wrap > .step { margin-top: 16px !important; }
+.wrap > .stack { margin: 24px auto 0 !important; }
+.wrap > .ok-msg, .wrap > .err, .wrap > .verify { margin: 16px 0 0; }
+.page-t { margin: 24px 0 0; line-height: 1.15; }
+.wrap > .page-t + * { margin-top: 14px; }
+
+/* prijava / registracija: jedna kartica, sve centrirano */
+.authbox {
+  padding: 22px 18px 20px; border: 1.5px solid var(--linija); border-radius: 20px;
+  background: linear-gradient(180deg, rgba(74, 54, 45, 0.55), rgba(58, 42, 35, 0.55));
+}
+.authbox .page-t { margin: 0 0 8px; text-align: center; font-size: 30px; }
+.authbox > .muted { text-align: center; margin: 0 0 18px !important; }
+.authbox .field:last-of-type { margin-bottom: 18px; }
+.authbox .err { margin: 0 0 14px; }
+
+/* sadržaj kartica */
+.card > :last-child, .step > :last-child { margin-bottom: 0; }
+.card h3 { margin-top: 0; }
+.empty { display: grid; justify-items: center; gap: 12px; }
+.empty > * { margin: 0; }
+.ticket { padding: 18px; }
+.done h2, .done p { margin-left: auto; margin-right: auto; }
+.item { align-items: center; }
+.item-b { display: grid; gap: 2px; }
+.item-act { align-items: flex-end; }
+.who { margin-bottom: 0; align-items: center; }
+.card .who { padding: 12px 14px; }
+.row2 .field, .card .field { margin-bottom: 14px; }
+.hero, .topbar, .adm-top { text-align: center; }
+.topbar, .adm-top { text-align: left; }
+.sheet > :last-child { margin-bottom: 0; }
+.sheet h3 { text-align: center; margin: 0 0 6px !important; }
+.adm-main > .card:first-child, .adm-main > .daynav:first-child { margin-top: 0; }
+.adm-main { padding-top: 16px; }
+.adm-main > .chips { margin-bottom: 14px; }
+.card .chips, .mg-legend { justify-content: center; }
+.mg-legend { text-align: center; margin: 12px 0 14px; }
+.adm-main > p, .wrap > p { padding: 0 4px; }
