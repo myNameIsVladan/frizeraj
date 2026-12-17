@@ -588,7 +588,10 @@ function BookingForm(props: {
 /* ---------------- periodi rada za jedan dan ---------------- */
 
 function HoursForm({ day, barberId, say, onDone }: { day: string; barberId: string; say: (t: string) => void; onDone: () => void }) {
-  const [windows, setWindows] = useState<Window[]>([{ start: "09:00", end: "17:00" }]);
+  const [windows, setWindows] = useState<Window[]>([
+    { start: "10:00", end: "13:00" },
+    { start: "16:00", end: "19:30" },
+  ]);
   const [err, setErr] = useState<string | null>(null);
 
   // ako je dan već otvoren, kreni od njegovih perioda

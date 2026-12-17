@@ -5,16 +5,15 @@ import type { Window } from "./adminApi";
 import TimeInput from "./TimeInput";
 
 const PRESETS: { label: string; windows: Window[] }[] = [
-  { label: "09–17", windows: [{ start: "09:00", end: "17:00" }] },
-  { label: "Prije podne 09–13", windows: [{ start: "09:00", end: "13:00" }] },
-  { label: "Poslije podne 15–19", windows: [{ start: "15:00", end: "19:00" }] },
   {
-    label: "09–12 i 16–19",
+    label: "10–13 i 16–19:30",
     windows: [
-      { start: "09:00", end: "12:00" },
-      { start: "16:00", end: "19:00" },
+      { start: "10:00", end: "13:00" },
+      { start: "16:00", end: "19:30" },
     ],
   },
+  { label: "Prije podne 10–13", windows: [{ start: "10:00", end: "13:00" }] },
+  { label: "Poslije podne 16–19:30", windows: [{ start: "16:00", end: "19:30" }] },
 ];
 
 /** Uređivač perioda rada u danu: jedan ili više "od–do", npr. 09–11 i 15–17. */

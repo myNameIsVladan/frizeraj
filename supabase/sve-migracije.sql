@@ -295,3 +295,6 @@ alter default privileges in schema public grant select, insert, update, delete o
 alter default privileges in schema public grant usage, select on sequences to service_role;
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
+-- Dane otvara samo Peja: nema automatskog otvaranja po redovnom rasporedu.
+alter table public.barbers alter column auto_days_ahead set default 0;
+update public.barbers set auto_days_ahead = 0;

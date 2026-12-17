@@ -395,7 +395,7 @@ type Mem = {
 };
 
 function seed(): Mem {
-  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null, auto_days_ahead: 30 };
+  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null, auto_days_ahead: 0 };
   return {
     settings: { ...DEFAULT_SETTINGS },
     barbers: [peja],
@@ -427,7 +427,7 @@ class MemoryStore implements Store {
     return this.m.barbers.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort).map((b) => ({ ...b }));
   }
   async createBarber(name: string) {
-    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null, auto_days_ahead: 30 };
+    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null, auto_days_ahead: 0 };
     this.m.barbers.push(b);
     this.m.weekly.set(b.id, defaultWeekly(b.id));
     return { ...b };

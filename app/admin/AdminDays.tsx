@@ -5,7 +5,10 @@ import { MON_FULL, addDaysLocal, dayParts, todayLocal, whenLabel } from "@/lib/f
 import { api, windowsLabel, type ContactEntry, type DayState, type Weekly, type Window } from "./adminApi";
 import WindowsEditor from "./WindowsEditor";
 
-const DEFAULT_WINDOWS: Window[] = [{ start: "09:00", end: "17:00" }];
+const DEFAULT_WINDOWS: Window[] = [
+  { start: "10:00", end: "13:00" },
+  { start: "16:00", end: "19:30" },
+];
 const HEAD = ["Pon", "Uto", "Sri", "Čet", "Pet", "Sub", "Ned"];
 
 const monthOf = (day: string) => day.slice(0, 7);
