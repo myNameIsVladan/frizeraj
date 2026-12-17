@@ -25,12 +25,10 @@ export default function Login({ demo }: { demo: boolean }) {
     <main className="login">
       <form onSubmit={submit}>
         <div className="brand" style={{ marginBottom: 18 }}>
-          <span className="brand-name" style={{ fontSize: 36, textShadow: "2px 2px 0 #c4586c" }}>
+          <span className="brand-name" style={{ fontSize: 36 }}>
             Frizeraj
           </span>
-          <span className="brand-by" style={{ color: "#8a2338" }}>
-            admin
-          </span>
+          <span className="brand-by">admin</span>
         </div>
         <label className="field" style={{ textAlign: "left" }}>
           <span className="label">Lozinka</span>

@@ -31,7 +31,7 @@ export default function AdminSettings({ say, onMetaChange }: { say: (t: string) 
   return (
     <>
       {s.demo && (
-        <div className="err" style={{ background: "#fff3d6", borderColor: "#e8cf8f", color: "#5b4410" }}>
+        <div className="verify" style={{ margin: 0 }}>
           Demo režim: podaci se čuvaju samo dok server radi. Poveži Supabase da bi se trajno čuvali.
         </div>
       )}

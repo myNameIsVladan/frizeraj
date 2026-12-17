@@ -33,8 +33,6 @@ export default function ServicePicker(props: {
   onChange: (id: string) => void;
 }) {
   const { services, value, onChange } = props;
-  const selected = services.find((s) => s.id === value) ?? null;
-  const src = selected ? imageSrc(selected) : null;
 
   return (
     <Dropdown
@@ -48,13 +46,6 @@ export default function ServicePicker(props: {
         sub: s.price !== null ? euro(s.price) : undefined,
         thumb: (size) => <Thumb s={s} size={size} />,
       }))}
-      below={
-        selected &&
-        src && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="picker-preview" src={src} alt={`Referentna slika: ${selected.name}`} />
-        )
-      }
     />
   );
 }
