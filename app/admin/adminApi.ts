@@ -1,4 +1,4 @@
-export type AdminBarber = { id: string; name: string; active: boolean; sort: number; slot_minutes: number | null; auto_days_ahead: number };
+export type AdminBarber = { id: string; name: string; active: boolean; sort: number; slot_minutes: number | null; auto_days_ahead: number; image_version: number };
 export type AdminService = {
   id: string;
   name: string;

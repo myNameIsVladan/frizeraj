@@ -20,6 +20,8 @@ export type Barber = {
   slot_minutes: number | null;
   /** Koliko dana unaprijed se dani otvaraju sami po redovnom rasporedu (0 = samo dani koje Peja otvori). */
   auto_days_ahead: number;
+  /** 0 = nema slike; raste sa svakom promjenom da browser povuče novu. */
+  image_version: number;
 };
 
 export type Service = {

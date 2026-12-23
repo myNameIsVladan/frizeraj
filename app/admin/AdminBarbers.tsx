@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { WD_FULL } from "@/lib/format";
 import AdminDays from "./AdminDays";
 import WindowsEditor from "./WindowsEditor";
-import { api, euro, type AdminService, type BarberServiceRow, type ContactEntry, type Schedule, type Weekly } from "./adminApi";
+import { Avatar, barberImageSrc } from "../Dropdown";
+import { api, euro, imageToDataUrl, type AdminService, type BarberServiceRow, type ContactEntry, type Schedule, type Weekly } from "./adminApi";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
@@ -88,9 +89,7 @@ export default function AdminBarbers(props: {
       <div className="chips" style={{ marginBottom: 12 }} role="group" aria-label="Frizer">
         {s.barbers.map((b) => (
           <button key={b.id} className="chip-btn barber-chip" aria-pressed={b.id === barberId} onClick={() => setBarberId(b.id)} style={{ opacity: b.active ? 1 : 0.6 }}>
-            <span className="avatar" aria-hidden>
-              {b.name.slice(0, 1).toUpperCase()}
-            </span>
+            <Avatar name={b.name} size={32} src={barberImageSrc({ id: b.id, imageVersion: b.image_version })} />
             {b.name}
             {!b.active && <small>sakriven</small>}
           </button>
@@ -112,6 +111,13 @@ export default function AdminBarbers(props: {
       {barber && (
         <BarberBasics
           key={`${barber.id}-${barber.auto_days_ahead}-${barber.slot_minutes}-${barber.active}`}
+          id={barber.id}
+          imageVersion={barber.image_version}
+          say={say}
+          onImageChanged={() => {
+            load();
+            onMetaChange();
+          }}
           name={barber.name}
           active={barber.active}
           slot={barber.slot_minutes}
@@ -186,6 +192,10 @@ export default function AdminBarbers(props: {
 /* ---------------- osnovno o frizeru ---------------- */
 
 function BarberBasics(props: {
+  id: string;
+  imageVersion: number;
+  say: (t: string) => void;
+  onImageChanged: () => void;
   name: string;
   active: boolean;
   slot: number | null;
@@ -202,6 +212,7 @@ function BarberBasics(props: {
   return (
     <div className="card">
       <h3>Osnovno</h3>
+      <BarberPhoto id={props.id} name={props.name} imageVersion={props.imageVersion} say={props.say} onChanged={props.onImageChanged} />
       <label className="field">
         <span className="label">Ime</span>
         <input className="input" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} />
@@ -243,6 +254,55 @@ function BarberBasics(props: {
           Sačuvaj
         </button>
       )}
+    </div>
+  );
+}
+
+/* ---------------- slika frizera ---------------- */
+
+function BarberPhoto(props: { id: string; name: string; imageVersion: number; say: (t: string) => void; onChanged: () => void }) {
+  const { id, name, imageVersion, say, onChanged } = props;
+  const file = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const has = imageVersion > 0;
+
+  async function upload(f: File | undefined) {
+    if (!f) return;
+    setUploading(true);
+    try {
+      const data = await imageToDataUrl(f);
+      const r = await api<{ error?: string }>("/api/admin/barbers/image", { method: "POST", body: JSON.stringify({ id, data }) });
+      say(r.ok ? "Slika sačuvana. Vidi se na sajtu." : r.data.error || "Greška.");
+      onChanged();
+    } catch (e) {
+      say(e instanceof Error ? e.message : "Slika se ne može učitati.");
+    } finally {
+      setUploading(false);
+      if (file.current) file.current.value = "";
+    }
+  }
+  async function remove() {
+    if (!confirm("Ukloniti sliku frizera?")) return;
+    const r = await api<{ error?: string }>(`/api/admin/barbers/image?id=${id}`, { method: "DELETE" });
+    say(r.ok ? "Slika uklonjena." : r.data.error || "Greška.");
+    onChanged();
+  }
+
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 14 }}>
+      <Avatar name={name} size={72} src={barberImageSrc({ id, imageVersion })} />
+      <div style={{ display: "grid", gap: 4, justifyItems: "start" }}>
+        <input ref={file} type="file" accept="image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
+        <button className="linkbtn" onClick={() => file.current?.click()} disabled={uploading}>
+          {uploading ? "Šaljem…" : has ? "Zamijeni sliku" : "Dodaj sliku"}
+        </button>
+        {has && (
+          <button className="linkbtn" onClick={remove}>
+            Ukloni sliku
+          </button>
+        )}
+        <span className="muted" style={{ fontSize: 13 }}>Prikazuje se mušterijama kod izbora frizera.</span>
+      </div>
     </div>
   );
 }

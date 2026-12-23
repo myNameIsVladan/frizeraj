@@ -6,11 +6,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { googleCalendarUrl } from "@/lib/calendar";
 import { MAPS_URL, PHONE } from "@/lib/kontakt";
 import { MON, WD_SHORT, dayLabel, dayParts, dayShort } from "@/lib/format";
-import Dropdown, { Avatar } from "./Dropdown";
+import Dropdown, { Avatar, barberImageSrc } from "./Dropdown";
 import VerifyBanner from "./VerifyBanner";
 import ServicePicker, { type PickerService } from "./ServicePicker";
 
-type Barber = { id: string; name: string; services: PickerService[] };
+type Barber = { id: string; name: string; imageVersion: number; services: PickerService[] };
 type Day = { day: string; weekday: number; open: boolean; free: number };
 type Slot = { time: string; status: "free" | "taken" };
 type Me = { id: string; first_name: string; last_name: string; email: string; blocked: boolean; email_verified: boolean } | null | undefined;
@@ -284,7 +284,7 @@ export default function Booking(props: {
               placeholder="Izaberi frizera"
               value={barberId}
               onChange={setBarberId}
-              items={barbers.map((b) => ({ id: b.id, label: b.name, thumb: (size) => <Avatar name={b.name} size={size} /> }))}
+              items={barbers.map((b) => ({ id: b.id, label: b.name, thumb: (size) => <Avatar name={b.name} size={size} src={barberImageSrc(b)} /> }))}
             />
           </section>
         )}

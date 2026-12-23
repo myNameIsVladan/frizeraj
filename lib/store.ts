@@ -47,6 +47,9 @@ export interface Store {
   /** Slika usluge (data URL) se čuva odvojeno; image_version na usluzi se povećava pri promjeni. */
   setServiceImage(id: string, dataUrl: string | null): Promise<void>;
   getServiceImage(id: string): Promise<string | null>;
+  /** Slika frizera (data URL), isto kao slika usluge. null briše sliku. */
+  setBarberImage(id: string, dataUrl: string | null): Promise<void>;
+  getBarberImage(id: string): Promise<string | null>;
   /** Usluge i cijene po frizeru. Bez reda znači: uključeno, opšta cijena. */
   getBarberServices(barberId?: string): Promise<BarberService[]>;
   setBarberService(barberId: string, serviceId: string, v: { enabled: boolean; price_eur: number | null }): Promise<void>;
@@ -132,7 +135,7 @@ class SupabaseStore implements Store {
   async getBarbers(all = false) {
     let q = this.db.from("barbers").select("*").order("sort").order("created_at");
     if (!all) q = q.eq("active", true);
-    return this.ok(await q) as Barber[];
+    return (this.ok(await q) as Barber[]).map((b) => ({ ...b, image_version: b.image_version ?? 0 }));
   }
   async createBarber(name: string) {
     const list = await this.getBarbers(true);
@@ -174,6 +177,20 @@ class SupabaseStore implements Store {
     this.ok(await this.db.from("service_images").upsert({ service_id: id, data: dataUrl }, { onConflict: "service_id" }));
     const cur = this.ok(await this.db.from("services").select("image_version").eq("id", id).single()) as { image_version: number };
     this.ok(await this.db.from("services").update({ image_version: cur.image_version + 1 }).eq("id", id));
+  }
+  async setBarberImage(id: string, dataUrl: string | null) {
+    if (dataUrl === null) {
+      this.ok(await this.db.from("barber_images").delete().eq("barber_id", id));
+      this.ok(await this.db.from("barbers").update({ image_version: 0 }).eq("id", id));
+      return;
+    }
+    this.ok(await this.db.from("barber_images").upsert({ barber_id: id, data: dataUrl }, { onConflict: "barber_id" }));
+    const cur = this.ok(await this.db.from("barbers").select("image_version").eq("id", id).single()) as { image_version: number };
+    this.ok(await this.db.from("barbers").update({ image_version: (cur.image_version ?? 0) + 1 }).eq("id", id));
+  }
+  async getBarberImage(id: string) {
+    const r = this.ok(await this.db.from("barber_images").select("data").eq("barber_id", id).maybeSingle()) as { data: string } | null;
+    return r?.data ?? null;
   }
   async getServiceImage(id: string) {
     const r = this.ok(await this.db.from("service_images").select("data").eq("service_id", id).maybeSingle()) as { data: string } | null;
@@ -398,10 +415,11 @@ type Mem = {
   customers: Customer[];
   barberServices: BarberService[];
   images: Map<string, string>;
+  barberImages: Map<string, string>;
 };
 
 function seed(): Mem {
-  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null, auto_days_ahead: 0 };
+  const peja: Barber = { id: randomUUID(), name: "Peja", active: true, sort: 0, slot_minutes: null, auto_days_ahead: 0, image_version: 0 };
   return {
     settings: { ...DEFAULT_SETTINGS },
     barbers: [peja],
@@ -412,6 +430,7 @@ function seed(): Mem {
     customers: [],
     barberServices: [],
     images: new Map(),
+    barberImages: new Map(),
   };
 }
 
@@ -433,7 +452,7 @@ class MemoryStore implements Store {
     return this.m.barbers.filter((b) => all || b.active).sort((a, b) => a.sort - b.sort).map((b) => ({ ...b }));
   }
   async createBarber(name: string) {
-    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null, auto_days_ahead: 0 };
+    const b: Barber = { id: randomUUID(), name, active: true, sort: this.m.barbers.length, slot_minutes: null, auto_days_ahead: 0, image_version: 0 };
     this.m.barbers.push(b);
     this.m.weekly.set(b.id, defaultWeekly(b.id));
     return { ...b };
@@ -474,6 +493,20 @@ class MemoryStore implements Store {
   }
   async getServiceImage(id: string) {
     return this.m.images.get(id) ?? null;
+  }
+  async setBarberImage(id: string, dataUrl: string | null) {
+    const b = this.m.barbers.find((x) => x.id === id);
+    if (!b) return;
+    if (dataUrl === null) {
+      this.m.barberImages.delete(id);
+      b.image_version = 0;
+    } else {
+      this.m.barberImages.set(id, dataUrl);
+      b.image_version += 1;
+    }
+  }
+  async getBarberImage(id: string) {
+    return this.m.barberImages.get(id) ?? null;
   }
   async getBarberServices(barberId?: string) {
     return this.m.barberServices.filter((x) => !barberId || x.barber_id === barberId).map((x) => ({ ...x }));

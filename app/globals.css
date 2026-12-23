@@ -423,7 +423,6 @@ body {
 
 /* admin donji meni: tamni */
 .tabs { background: rgba(34, 22, 15, 0.96); border-top: 1px solid var(--linija); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.tabs::before { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 3px; background: repeating-linear-gradient(-45deg, var(--acc) 0 8px, var(--kafa) 8px 16px); }
 .tab { color: var(--tekst-2); }
 .tab[aria-current="page"] { color: var(--krem); }
 .tab[aria-current="page"]::before { background: var(--acc); }
