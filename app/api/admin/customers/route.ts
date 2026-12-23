@@ -3,7 +3,7 @@ import { isAdmin } from "@/lib/auth";
 import { HISTORY_DAYS } from "@/lib/booking";
 import { computeStreaks } from "@/lib/streaks";
 import { store } from "@/lib/store";
-import { blockSchema, firstError } from "@/lib/validate";
+import { blockSchema, customerIdSchema, firstError } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
@@ -57,5 +57,16 @@ export async function POST(req: NextRequest) {
   const c = await store().getCustomerById(p.data.id);
   if (!c) return NextResponse.json({ error: "Mušterija nije pronađena." }, { status: 404 });
   await store().setCustomerBlocked(c.id, p.data.blocked, p.data.reason ?? "Blokirao Peja");
+  return NextResponse.json({ ok: true });
+}
+
+/** Brisanje naloga. Termini ostaju u rasporedu, ali više nisu vezani za nalog. */
+export async function DELETE(req: NextRequest) {
+  if (!(await isAdmin())) return deny();
+  const p = customerIdSchema.safeParse(await req.json().catch(() => null));
+  if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
+  const c = await store().getCustomerById(p.data.id);
+  if (!c) return NextResponse.json({ error: "Mušterija nije pronađena." }, { status: 404 });
+  await store().deleteCustomer(c.id);
   return NextResponse.json({ ok: true });
 }

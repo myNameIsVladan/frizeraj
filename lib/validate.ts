@@ -179,6 +179,8 @@ export const blockSchema = z.object({
     .transform((v) => v ?? null),
 });
 
+export const customerIdSchema = z.object({ id });
+
 export const statusSchema = z.object({ id, status: z.enum(["no_show", "confirmed"]) });
 
 export const firstError = (e: z.ZodError) => e.issues[0]?.message ?? "Neispravni podaci.";

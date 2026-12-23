@@ -81,6 +81,8 @@ export interface Store {
   updateCustomerProfile(id: string, p: { first_name: string; last_name: string; phone: string }): Promise<void>;
   listCustomers(): Promise<Customer[]>;
   setCustomerBlocked(id: string, blocked: boolean, reason: string | null): Promise<void>;
+  /** Briše nalog mušterije. Termini ostaju u rasporedu (bez veze sa nalogom). */
+  deleteCustomer(id: string): Promise<void>;
   /** Budući potvrđeni termini mušterije. */
   getCustomerBookings(customerId: string, fromIso: string): Promise<Booking[]>;
   /** Svi termini mušterije (svi statusi) od zadatog trenutka, najnoviji prvi. */
@@ -356,6 +358,10 @@ class SupabaseStore implements Store {
         .update({ blocked, blocked_reason: blocked ? reason : null, blocked_at: blocked ? new Date().toISOString() : null })
         .eq("id", id),
     );
+  }
+  async deleteCustomer(id: string) {
+    // bookings.customer_id je "on delete set null": termini ostaju, nalog nestaje.
+    this.ok(await this.db.from("customers").delete().eq("id", id));
   }
   async getCustomerBookings(customerId: string, fromIso: string) {
     return this.ok(
@@ -643,6 +649,10 @@ class MemoryStore implements Store {
     c.blocked = blocked;
     c.blocked_reason = blocked ? reason : null;
     c.blocked_at = blocked ? new Date().toISOString() : null;
+  }
+  async deleteCustomer(id: string) {
+    this.m.customers = this.m.customers.filter((x) => x.id !== id);
+    for (const b of this.m.bookings) if (b.customer_id === id) b.customer_id = null;
   }
   async getCustomerBookings(customerId: string, fromIso: string) {
     const f = Date.parse(fromIso);

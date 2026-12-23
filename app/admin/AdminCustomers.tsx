@@ -49,6 +49,21 @@ export default function AdminCustomers({ say }: { say: (t: string) => void }) {
     load();
   }
 
+  async function remove(c: Cust) {
+    if (
+      !confirm(
+        `Obrisati nalog: ${c.name}?\nNalog se briše zauvijek i ne može se vratiti. Termini ostaju u rasporedu, ali više nisu vezani za nalog, a mušterija se može ponovo registrovati.`,
+      )
+    )
+      return;
+    const r = await api<{ error?: string }>("/api/admin/customers", {
+      method: "DELETE",
+      body: JSON.stringify({ id: c.id }),
+    });
+    say(r.ok ? "Nalog je obrisan." : r.data.error || "Greška.");
+    load();
+  }
+
   return (
     <>
       <input className="input" type="search" placeholder="Traži po imenu, telefonu ili mejlu" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 12 }} />
@@ -78,6 +93,9 @@ export default function AdminCustomers({ say }: { say: (t: string) => void }) {
             <div className="item-act">
               <button className="linkbtn" onClick={() => block(c, !c.blocked)}>
                 {c.blocked ? "Odblokiraj" : "Blokiraj"}
+              </button>
+              <button className="linkbtn" onClick={() => remove(c)} style={{ color: "#e5645a" }}>
+                Obriši
               </button>
             </div>
           </div>
