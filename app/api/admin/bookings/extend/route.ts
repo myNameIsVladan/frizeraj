@@ -1,7 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { isAdmin } from "@/lib/auth";
 import { afterMoved, extendBooking } from "@/lib/booking";
-import { mailNewTime } from "@/lib/notify";
 import { firstError, extendSchema } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
@@ -18,17 +17,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error }, { status: r.code === "notfound" ? 404 : 409 });
   }
   const preview = Boolean(p.data.preview);
-  const mailed = await Promise.all(r.changes.map((c) => (preview ? false : mailNewTime(c.booking, c.from, r.tz))));
   if (!preview) after(() => Promise.all([r.booking, ...r.changes.map((c) => c.booking)].map((b) => afterMoved(b, r.tz))));
   return NextResponse.json({
-    changes: r.changes.map((c, i) => ({
+    changes: r.changes.map((c) => ({
       id: c.booking.id,
       name: c.booking.name,
       phone: c.booking.phone,
       email: c.booking.email,
       from: c.from,
       to: c.to,
-      mailed: mailed[i],
     })),
     hours: r.hours,
   });

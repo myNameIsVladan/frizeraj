@@ -194,7 +194,7 @@ export function MoveSheet(props: {
 
 export type ExtendResponse = {
   error?: string;
-  changes?: { id: string; name: string; phone: string | null; email: string | null; from: string; to: string; mailed: boolean }[];
+  changes?: { id: string; name: string; phone: string | null; email: string | null; from: string; to: string }[];
   hours?: { before: Window[]; after: Window[] } | null;
 };
 
@@ -262,7 +262,6 @@ export function ExtendSheet(props: {
               {plan.changes.map((c) => (
                 <div key={c.id}>
                   <b>{timeOf(c.from)} → {timeOf(c.to)}</b> {c.name}
-                  <span className="muted">{c.email ? " · dobija mejl" : " · nema mejl, javi mu"}</span>
                 </div>
               ))}
             </>

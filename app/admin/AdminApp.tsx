@@ -249,13 +249,13 @@ export default function AdminApp({ siteName }: { siteName: string }) {
                 onDone={(r) => {
                   refresh();
                   say("Sačuvano.");
-                  const call = (r.changes ?? []).filter((c) => !c.mailed);
+                  const call = r.changes ?? [];
                   if (!call.length) return close();
                   openContact(
                     "Javi im novo vrijeme",
                     call.map((c) => ({ name: c.name, phone: c.phone, email: c.email, when: whenLabel(c.from), to: whenLabel(c.to) })),
                     MESSAGES.move(siteName, "{novo}"),
-                    "Ovima mejl nije poslat. Ostali su obaviješteni.",
+                    "Mejl se ne šalje sam. Javi kome želiš, pa dodirni Gotovo.",
                   );
                 }}
               />
