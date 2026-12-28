@@ -47,5 +47,5 @@ export const MESSAGES = {
 
 export const firstName = (full: string) => full.trim().split(/\s+/)[0] || full;
 
-export const fill = (template: string, p: { name: string; when: string }) =>
-  template.replaceAll("{ime}", firstName(p.name)).replaceAll("{kad}", p.when);
+export const fill = (template: string, p: { name: string; when: string; to?: string }) =>
+  template.replaceAll("{ime}", firstName(p.name)).replaceAll("{kad}", p.when).replaceAll("{novo}", p.to ?? "");

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { contactLinks, fill } from "@/lib/contact";
 import { dayLabel, whenLabel } from "@/lib/format";
-import { api, type AdminBooking, type ContactEntry, type DayData } from "./adminApi";
+import { api, windowsLabel, type AdminBooking, type ContactEntry, type DayData, type Window } from "./adminApi";
 import TimeInput from "./TimeInput";
 
 /* ---------------- javi mušteriji ---------------- */
@@ -18,7 +18,7 @@ export function ContactSheet(props: { title: string; people: ContactEntry[]; tem
         {props.hint ?? "Izaberi kako da mu javiš. Poruka je gotova, možeš je izmijeniti."}
       </p>
       <label className="field">
-        <span className="label">Poruka ({"{ime}"} i {"{kad}"} se popune za svakog)</span>
+        <span className="label">Poruka (riječi u zagradama {"{ }"} se popune za svakog)</span>
         <textarea className="input" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       {props.people.map((p, i) => {
@@ -183,6 +183,100 @@ export function MoveSheet(props: {
           {busy ? "Pomjeram…" : "Pomjeri termin"}
         </button>
       )}
+      <button className="linkbtn" style={{ width: "100%", marginTop: 6 }} onClick={props.onClose}>
+        Nazad
+      </button>
+    </>
+  );
+}
+
+/* ---------------- produži termin ---------------- */
+
+export type ExtendResponse = {
+  error?: string;
+  changes?: { id: string; name: string; phone: string | null; email: string | null; from: string; to: string; mailed: boolean }[];
+  hours?: { before: Window[]; after: Window[] } | null;
+};
+
+const timeOf = (iso: string) => whenLabel(iso).split(" u ").pop();
+
+export function ExtendSheet(props: {
+  booking: AdminBooking;
+  onDone: (r: ExtendResponse) => void;
+  onClose: () => void;
+  say: (t: string) => void;
+}) {
+  const { booking: b } = props;
+  const [minutes, setMinutes] = useState(String(b.minutes + 10));
+  const [plan, setPlan] = useState<ExtendResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const n = Number(minutes);
+  const valid = Number.isInteger(n) && n >= 5 && n <= 240 && n !== b.minutes;
+  const send = (preview: boolean) =>
+    api<ExtendResponse>("/api/admin/bookings/extend", { method: "POST", body: JSON.stringify({ id: b.id, minutes: n, preview }) });
+
+  useEffect(() => {
+    let live = true;
+    setPlan(null);
+    if (!valid) return;
+    const t = setTimeout(() => send(true).then((r) => live && setPlan(r.data)), 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [minutes]);
+
+  async function go() {
+    setBusy(true);
+    const r = await send(false);
+    setBusy(false);
+    if (!r.ok) return props.say(r.data.error || "Greška.");
+    props.onDone(r.data);
+  }
+
+  return (
+    <>
+      <h3 style={{ margin: "0 0 4px", fontFamily: "var(--f-serif)" }}>Koliko traje termin</h3>
+      <p className="muted" style={{ marginTop: 0 }}>
+        {b.name}, {whenLabel(b.starts_at)}, sada {b.minutes} min.
+      </p>
+      <div className="chips" style={{ marginBottom: 10 }}>
+        {[5, 10, 15, 20, 30].map((x) => (
+          <button key={x} type="button" className="chip-btn preset" onClick={() => setMinutes(String(b.minutes + x))} aria-pressed={n === b.minutes + x}>
+            +{x}
+          </button>
+        ))}
+      </div>
+      <label className="field">
+        <span className="label">Ukupno minuta</span>
+        <input className="input" type="number" inputMode="numeric" min={5} max={240} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+      </label>
+      {plan?.error && <div className="err">{plan.error}</div>}
+      {plan?.changes && (
+        <div style={{ marginBottom: 12 }}>
+          {plan.changes.length === 0 ? (
+            <p className="muted">Nijedan zakazani termin se ne pomjera.</p>
+          ) : (
+            <>
+              <p className="label">Pomjeraju se</p>
+              {plan.changes.map((c) => (
+                <div key={c.id}>
+                  <b>{timeOf(c.from)} → {timeOf(c.to)}</b> {c.name}
+                  <span className="muted">{c.email ? " · dobija mejl" : " · nema mejl, javi mu"}</span>
+                </div>
+              ))}
+            </>
+          )}
+          {plan.hours && (
+            <p className="muted">
+              Radno vrijeme tog dana: {windowsLabel(plan.hours.before)} → <b>{windowsLabel(plan.hours.after)}</b>
+            </p>
+          )}
+        </div>
+      )}
+      <button className="btn" onClick={go} disabled={busy || !valid || !plan?.changes}>
+        {busy ? "Čuvam…" : "Potvrdi"}
+      </button>
       <button className="linkbtn" style={{ width: "100%", marginTop: 6 }} onClick={props.onClose}>
         Nazad
       </button>

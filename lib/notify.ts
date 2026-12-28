@@ -112,6 +112,26 @@ export async function sendCustomerEmail(o: { to: string; subject: string; title:
   await sendMail({ to: [o.to], subject: o.subject, html });
 }
 
+/** Mušteriji javlja novo vrijeme termina. Vraća false ako mejl nije mogao da se pošalje. */
+export async function mailNewTime(b: Booking, fromIso: string, tz: string): Promise<boolean> {
+  if (!b.email || !mailEnabled()) return false;
+  const was = zonedParts(new Date(fromIso), tz).time;
+  try {
+    await sendCustomerEmail({
+      to: b.email,
+      subject: "Tvoj termin je pomjeren",
+      title: "Novo vrijeme termina",
+      text: `Zbog promjene rasporeda tvoj termin je sada ${describe(b, tz).when} (bio je u ${was}). Ako ti ne odgovara, otkaži ga na sajtu ili nas pozovi na ${PHONE}.`,
+      button: "Moji termini",
+      url: `${SITE_URL}/profil`,
+    });
+    return true;
+  } catch (e) {
+    console.error("[mejl o pomjeranju]", e);
+    return false;
+  }
+}
+
 /* ---------- Google kalendar (servisni nalog) ---------- */
 
 const b64url = (s: string | Buffer) => Buffer.from(s).toString("base64url");

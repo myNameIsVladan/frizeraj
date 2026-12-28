@@ -67,6 +67,8 @@ export interface Store {
   cancelBooking(id: string, by: "customer" | "admin", reason?: string | null): Promise<Booking | null>;
   /** Pomjera termin na novo vrijeme (isti frizer); pamti prvobitno vrijeme. */
   moveBooking(id: string, startsAt: string, endsAt: string): Promise<Booking | null>;
+  /** Mijenja samo kraj termina (produženje ili skraćivanje). */
+  setBookingEnd(id: string, endsAt: string): Promise<Booking | null>;
   /** Peja označi nedolazak ili ga poništi. */
   setBookingStatus(id: string, status: "confirmed" | "no_show"): Promise<Booking | null>;
   setGcalEventId(id: string, eventId: string): Promise<void>;
@@ -305,6 +307,10 @@ class SupabaseStore implements Store {
       .eq("status", "confirmed")
       .select("*")
       .maybeSingle();
+    return this.ok(r) as Booking | null;
+  }
+  async setBookingEnd(id: string, endsAt: string) {
+    const r = await this.db.from("bookings").update({ ends_at: endsAt }).eq("id", id).eq("status", "confirmed").select("*").maybeSingle();
     return this.ok(r) as Booking | null;
   }
   async setBookingStatus(id: string, status: "confirmed" | "no_show") {
@@ -609,6 +615,12 @@ class MemoryStore implements Store {
     b.moved_from = b.moved_from ?? b.starts_at;
     b.moved_at = new Date().toISOString();
     b.starts_at = startsAt;
+    b.ends_at = endsAt;
+    return { ...b };
+  }
+  async setBookingEnd(id: string, endsAt: string) {
+    const b = this.m.bookings.find((x) => x.id === id && x.status === "confirmed");
+    if (!b) return null;
     b.ends_at = endsAt;
     return { ...b };
   }

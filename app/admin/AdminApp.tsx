@@ -7,7 +7,7 @@ import AdminBarbers from "./AdminBarbers";
 import AdminCustomers from "./AdminCustomers";
 import AdminReview from "./AdminReview";
 import AdminSettings from "./AdminSettings";
-import { CancelSheet, CloseDaySheet, ContactSheet, MoveSheet } from "./AdminSheets";
+import { CancelSheet, CloseDaySheet, ContactSheet, ExtendSheet, MoveSheet } from "./AdminSheets";
 import TimeInput from "./TimeInput";
 import WindowsEditor from "./WindowsEditor";
 import {
@@ -29,6 +29,7 @@ type Sheet =
   | { kind: "hours" }
   | { kind: "cancel"; b: AdminBooking }
   | { kind: "move"; b: AdminBooking }
+  | { kind: "extend"; b: AdminBooking }
   | { kind: "close"; bookings: number }
   | { kind: "contact"; title: string; people: ContactEntry[]; template: string; hint?: string };
 
@@ -102,6 +103,7 @@ export default function AdminApp({ siteName }: { siteName: string }) {
             onHours={() => setSheet({ kind: "hours" })}
             onCancel={(b) => setSheet({ kind: "cancel", b })}
             onMove={(b) => setSheet({ kind: "move", b })}
+            onExtend={(b) => setSheet({ kind: "extend", b })}
             onClose={(n) => setSheet({ kind: "close", bookings: n })}
             onContact={(b) =>
               openContact(
@@ -239,6 +241,25 @@ export default function AdminApp({ siteName }: { siteName: string }) {
                 }}
               />
             )}
+            {sheet.kind === "extend" && (
+              <ExtendSheet
+                booking={sheet.b}
+                say={say}
+                onClose={close}
+                onDone={(r) => {
+                  refresh();
+                  say("Sačuvano.");
+                  const call = (r.changes ?? []).filter((c) => !c.mailed);
+                  if (!call.length) return close();
+                  openContact(
+                    "Javi im novo vrijeme",
+                    call.map((c) => ({ name: c.name, phone: c.phone, email: c.email, when: whenLabel(c.from), to: whenLabel(c.to) })),
+                    MESSAGES.move(siteName, "{novo}"),
+                    "Ovima mejl nije poslat. Ostali su obaviješteni.",
+                  );
+                }}
+              />
+            )}
             {sheet.kind === "close" && (
               <CloseDaySheet
                 day={day}
@@ -281,11 +302,12 @@ function DayTab(props: {
   onHours: () => void;
   onCancel: (b: AdminBooking) => void;
   onMove: (b: AdminBooking) => void;
+  onExtend: (b: AdminBooking) => void;
   onClose: (bookings: number) => void;
   onContact: (b: AdminBooking) => void;
   refresh: () => void;
 }) {
-  const { day, setDay, barberId, rev, say, onBook, onHours, onCancel, onMove, onClose, onContact, refresh } = props;
+  const { day, setDay, barberId, rev, say, onBook, onHours, onCancel, onMove, onExtend, onClose, onContact, refresh } = props;
   const [data, setData] = useState<DayData | null>(null);
 
   useEffect(() => {
@@ -428,6 +450,11 @@ function DayTab(props: {
                       </button>
                     </>
                   )
+                )}
+                {!noShow && !isPastDay && Date.parse(b.ends_at) > Date.now() && (
+                  <button className="linkbtn" onClick={() => onExtend(b)}>
+                    Produži
+                  </button>
                 )}
                 <button className="linkbtn" onClick={() => onContact(b)}>
                   Javi

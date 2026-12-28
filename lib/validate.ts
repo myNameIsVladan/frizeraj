@@ -134,6 +134,12 @@ export const openDaysSchema = z.object({
 
 export const moveSchema = z.object({ id, day, time, force: z.boolean().optional() });
 
+export const extendSchema = z.object({
+  id,
+  minutes: z.number().int().min(5, "Najmanje 5 minuta.").max(240, "Najviše 4 sata."),
+  preview: z.boolean().optional(),
+});
+
 export const serviceSchema = z.object({
   id: id.optional(),
   name: z.string().transform(clean).pipe(z.string().min(2, "Naziv je prekratak.").max(60, "Naziv je predug.")),

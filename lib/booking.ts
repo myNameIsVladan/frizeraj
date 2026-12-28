@@ -1,4 +1,5 @@
 import "server-only";
+import { planExtension, type Span } from "./extend";
 import { computeSlots, hoursForDay, normalizeWindows, overlaps } from "./slots";
 import { store } from "./store";
 import { adminLinkLine, bookingLines, gcalCreate, gcalDelete, gcalUpdate, notifyPeja } from "./notify";
@@ -369,6 +370,55 @@ export async function moveBooking(id: string, day: string, time: string, force: 
     if (e instanceof Error && e.message.includes("zauzet")) return { ok: false, code: "taken" };
     throw e;
   }
+}
+
+export type ExtendChange = { booking: Booking; from: string; to: string };
+
+export type ExtendResult =
+  | {
+      ok: true;
+      booking: Booking;
+      changes: ExtendChange[];
+      /** Periodi rada prije i poslije; null kad se ne mijenjaju. */
+      hours: { before: { start: string; end: string }[]; after: { start: string; end: string }[] } | null;
+      tz: string;
+    }
+  | { ok: false; code: "notfound" | "past" | "long" };
+
+/**
+ * Peja produži (ili skrati) jedan termin. Kasniji termini tog perioda pomjeraju se za istu razliku,
+ * a radno vrijeme tog dana se produži. Uz preview ništa se ne upisuje.
+ */
+export async function extendBooking(id: string, minutes: number, preview: boolean): Promise<ExtendResult> {
+  const s = store();
+  const b = await s.getBooking(id);
+  if (!b || b.status !== "confirmed") return { ok: false, code: "notfound" };
+  if (Date.parse(b.ends_at) <= Date.now()) return { ok: false, code: "past" };
+  const tz = (await s.getSettings()).timezone;
+  const day = zonedParts(new Date(b.starts_at), tz).day;
+  const d = await loadDay(day, b.barber_id);
+  const zero = zonedToUtc(day, "00:00", tz).getTime();
+  const span = (x: Booking): Span => ({ id: x.id, start: (Date.parse(x.starts_at) - zero) / 60000, end: (Date.parse(x.ends_at) - zero) / 60000 });
+  const plan = planExtension(d.bookings.map(span), d.windows ?? [], id, minutes);
+  if (!plan) return { ok: false, code: "long" };
+
+  const at = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60000).toISOString();
+  const changes: ExtendChange[] = plan.shifted.map((x) => {
+    const cur = d.bookings.find((y) => y.id === x.id)!;
+    return { booking: cur, from: cur.starts_at, to: at(cur.starts_at, plan.delta) };
+  });
+  const hours = plan.windows ? { before: d.windows!, after: plan.windows } : null;
+  const newEnd = at(b.starts_at, minutes);
+  if (preview) return { ok: true, booking: { ...b, ends_at: newEnd }, changes: changes.reverse(), hours, tz };
+
+  if (hours) await s.saveOverride(b.barber_id, { day, is_closed: false, windows: hours.after, note: d.override?.note ?? null });
+  // od posljednjeg ka prvom, da dva termina ni na tren ne počinju u isto vrijeme
+  for (const c of changes) {
+    const moved = await s.moveBooking(c.booking.id, c.to, at(c.booking.ends_at, plan.delta));
+    if (moved) c.booking = moved;
+  }
+  const done = (await s.setBookingEnd(id, newEnd)) ?? b;
+  return { ok: true, booking: done, changes: changes.reverse(), hours, tz };
 }
 
 /** Posle pomjeranja ažuriraj događaj u Google kalendaru. */

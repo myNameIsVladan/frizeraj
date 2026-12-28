@@ -123,4 +123,4 @@ export type DayState = {
 export const windowsLabel = (ws: Window[]) => (ws.length ? ws.map((w) => `${w.start}–${w.end}`).join(" · ") : "ne radi");
 
 /** Osoba kojoj Peja javlja (otkazan ili pomjeren termin). */
-export type ContactEntry = { name: string; phone: string | null; email: string | null; when: string };
+export type ContactEntry = { name: string; phone: string | null; email: string | null; when: string; to?: string };

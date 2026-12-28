@@ -56,7 +56,9 @@ export function computeSlots(opts: {
 
   for (const w of normalizeWindows(windows)) {
     const end = toMin(w.end);
-    for (let t = toMin(w.start); t + slotMinutes <= end; t += slotMinutes) {
+    // poslije zauzetog termina slobodni kreću od njegovog kraja (npr. 10:40), da se vrijeme ne gubi
+    let t = toMin(w.start);
+    while (t + slotMinutes <= end) {
       const startsAt = zonedToUtc(day, fromMin(t), tz);
       const endsAt = new Date(startsAt.getTime() + slotMinutes * 60000);
       const hit = bookings.find((b) => new Date(b.starts_at) < endsAt && new Date(b.ends_at) > startsAt);
@@ -67,6 +69,13 @@ export function computeSlots(opts: {
         status: hit ? "taken" : startsAt.getTime() < earliest ? "past" : "free",
         bookingId: hit?.id ?? null,
       });
+      let next = t + slotMinutes;
+      if (hit) {
+        const hitEnd = t + Math.round((Date.parse(hit.ends_at) - startsAt.getTime()) / 60000);
+        // dug termin pokriva više mjesta; inače nastavi tačno od njegovog kraja
+        if (next + slotMinutes > hitEnd) next = hitEnd;
+      }
+      t = next;
     }
   }
   return out;
