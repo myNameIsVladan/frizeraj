@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { isAdmin } from "@/lib/auth";
-import { afterBooked, cancelByAdmin, createAdminBooking, markNoShow } from "@/lib/booking";
+import { afterBooked, afterMoved, cancelByAdmin, createAdminBooking, markNoShow, type Shift } from "@/lib/booking";
 import { SlotTakenError, store } from "@/lib/store";
 import { zonedParts } from "@/lib/time";
 import { adminBookingSchema, firstError, statusSchema } from "@/lib/validate";
@@ -14,11 +14,15 @@ export async function POST(req: NextRequest) {
   if (!(await isAdmin())) return deny();
   const p = adminBookingSchema.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: firstError(p.error) }, { status: 400 });
-  const { force, ...input } = p.data;
+  const { force, confirmShift, ...input } = p.data;
   try {
-    const r = await createAdminBooking(input, Boolean(force));
+    const r = await createAdminBooking(input, Boolean(force), Boolean(confirmShift));
     const tz = (await store().getSettings()).timezone;
+    const list = (s: Shift) =>
+      s.changes.map((c) => ({ id: c.booking.id, name: c.booking.name, phone: c.booking.phone, email: c.booking.email, from: c.from, to: c.to }));
     if (!r.ok) {
+      if (r.code === "shift") return NextResponse.json({ code: "shift", changes: list(r.shift), hours: r.shift.hours }, { status: 409 });
+      if (r.code === "long") return NextResponse.json({ error: "Raspored bi prešao ponoć." }, { status: 409 });
       if (r.code === "barber") return NextResponse.json({ error: "Frizer nije pronađen." }, { status: 400 });
       return NextResponse.json(
         {
@@ -29,8 +33,9 @@ export async function POST(req: NextRequest) {
         { status: 409 },
       );
     }
-    after(() => afterBooked(r.booking, tz, false));
-    return NextResponse.json({ ok: true, booking: r.booking });
+    const moved = r.shift?.changes.map((c) => c.booking) ?? [];
+    after(() => Promise.all([afterBooked(r.booking, tz, false), ...moved.map((b) => afterMoved(b, tz))]));
+    return NextResponse.json({ ok: true, booking: r.booking, changes: r.shift ? list(r.shift) : [] });
   } catch (e) {
     if (e instanceof SlotTakenError) {
       return NextResponse.json({ error: "U to vrijeme već počinje drugi termin.", code: "taken" }, { status: 409 });

@@ -200,6 +200,33 @@ export type ExtendResponse = {
 
 const timeOf = (iso: string) => whenLabel(iso).split(" u ").pop();
 
+export type Changes = NonNullable<ExtendResponse["changes"]>;
+
+/** Ko se pomjera i kako se mijenja radno vrijeme, prije potvrde. */
+export function ShiftPreview({ changes, hours }: { changes: Changes; hours: ExtendResponse["hours"] }) {
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {changes.length === 0 ? (
+        <p className="muted">Nijedan zakazani termin se ne pomjera.</p>
+      ) : (
+        <>
+          <p className="label">Pomjeraju se</p>
+          {changes.map((c) => (
+            <div key={c.id}>
+              <b>{timeOf(c.from)} → {timeOf(c.to)}</b> {c.name}
+            </div>
+          ))}
+        </>
+      )}
+      {hours && (
+        <p className="muted">
+          Radno vrijeme tog dana: {windowsLabel(hours.before)} → <b>{windowsLabel(hours.after)}</b>
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ExtendSheet(props: {
   booking: AdminBooking;
   onDone: (r: ExtendResponse) => void;
@@ -252,27 +279,7 @@ export function ExtendSheet(props: {
         <input className="input" type="number" inputMode="numeric" min={5} max={240} value={minutes} onChange={(e) => setMinutes(e.target.value)} />
       </label>
       {plan?.error && <div className="err">{plan.error}</div>}
-      {plan?.changes && (
-        <div style={{ marginBottom: 12 }}>
-          {plan.changes.length === 0 ? (
-            <p className="muted">Nijedan zakazani termin se ne pomjera.</p>
-          ) : (
-            <>
-              <p className="label">Pomjeraju se</p>
-              {plan.changes.map((c) => (
-                <div key={c.id}>
-                  <b>{timeOf(c.from)} → {timeOf(c.to)}</b> {c.name}
-                </div>
-              ))}
-            </>
-          )}
-          {plan.hours && (
-            <p className="muted">
-              Radno vrijeme tog dana: {windowsLabel(plan.hours.before)} → <b>{windowsLabel(plan.hours.after)}</b>
-            </p>
-          )}
-        </div>
-      )}
+      {plan?.changes && <ShiftPreview changes={plan.changes} hours={plan.hours} />}
       <button className="btn" onClick={go} disabled={busy || !valid || !plan?.changes}>
         {busy ? "Čuvam…" : "Potvrdi"}
       </button>

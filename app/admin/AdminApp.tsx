@@ -7,7 +7,7 @@ import AdminBarbers from "./AdminBarbers";
 import AdminCustomers from "./AdminCustomers";
 import AdminReview from "./AdminReview";
 import AdminSettings from "./AdminSettings";
-import { CancelSheet, CloseDaySheet, ContactSheet, ExtendSheet, MoveSheet } from "./AdminSheets";
+import { CancelSheet, CloseDaySheet, ContactSheet, ExtendSheet, MoveSheet, ShiftPreview, type Changes, type ExtendResponse } from "./AdminSheets";
 import TimeInput from "./TimeInput";
 import WindowsEditor from "./WindowsEditor";
 import {
@@ -70,6 +70,16 @@ export default function AdminApp({ siteName }: { siteName: string }) {
 
   const activeBarbers = barbers.filter((b) => b.active);
   const close = () => setSheet(null);
+  /** Poslije pomjeranja: spisak kome Peja može da javi (mejl se ne šalje sam). */
+  const tellMoved = (moved: Changes) => {
+    if (!moved.length) return close();
+    openContact(
+      "Javi im novo vrijeme",
+      moved.map((c) => ({ name: c.name, phone: c.phone, email: c.email, when: whenLabel(c.from), to: whenLabel(c.to) })),
+      MESSAGES.move(siteName, "{novo}"),
+      "Mejl se ne šalje sam. Javi kome želiš, pa dodirni Gotovo.",
+    );
+  };
 
   return (
     <div className="adm">
@@ -126,10 +136,11 @@ export default function AdminApp({ siteName }: { siteName: string }) {
               barberId={barberId}
               services={services.filter((s) => s.active)}
               say={say}
-              onDone={(d) => {
+              onDone={(d, moved) => {
                 setDay(d);
                 setTab("dan");
                 refresh();
+                if (moved.length) tellMoved(moved);
               }}
             />
           </div>
@@ -185,9 +196,9 @@ export default function AdminApp({ siteName }: { siteName: string }) {
                   barberId={barberId}
                   services={services.filter((s) => s.active)}
                   say={say}
-                  onDone={() => {
-                    close();
+                  onDone={(_, moved) => {
                     refresh();
+                    tellMoved(moved);
                   }}
                 />
               </>
@@ -249,14 +260,7 @@ export default function AdminApp({ siteName }: { siteName: string }) {
                 onDone={(r) => {
                   refresh();
                   say("Sačuvano.");
-                  const call = r.changes ?? [];
-                  if (!call.length) return close();
-                  openContact(
-                    "Javi im novo vrijeme",
-                    call.map((c) => ({ name: c.name, phone: c.phone, email: c.email, when: whenLabel(c.from), to: whenLabel(c.to) })),
-                    MESSAGES.move(siteName, "{novo}"),
-                    "Mejl se ne šalje sam. Javi kome želiš, pa dodirni Gotovo.",
-                  );
+                  tellMoved(r.changes ?? []);
                 }}
               />
             )}
@@ -500,7 +504,7 @@ function BookingForm(props: {
   barberId: string;
   services: AdminService[];
   say: (t: string) => void;
-  onDone: (day: string) => void;
+  onDone: (day: string, moved: Changes) => void;
 }) {
   const [day, setDay] = useState(props.initialDay);
   const [time, setTime] = useState(props.initialTime || "");
@@ -512,20 +516,32 @@ function BookingForm(props: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [conflict, setConflict] = useState<string | null>(null);
+  const [shift, setShift] = useState<{ changes: Changes; hours: ExtendResponse["hours"]; force: boolean } | null>(null);
 
-  async function submit(force = false) {
+  // promjena dana, vremena ili trajanja poništava pregled pomjeranja
+  useEffect(() => {
+    setShift(null);
+    setConflict(null);
+  }, [day, time, minutes]);
+
+  async function submit(force = false, confirmShift = false) {
     setErr(null);
     if (!time) return setErr("Upiši vrijeme.");
     if (name.trim().length < 2) return setErr("Upiši ime.");
     setBusy(true);
-    const r = await api<{ error?: string; code?: string; conflicts?: { name: string; time: string }[] }>("/api/admin/bookings", {
+    const r = await api<{ error?: string; code?: string; conflicts?: { name: string; time: string }[]; changes?: Changes; hours?: ExtendResponse["hours"] }>("/api/admin/bookings", {
       method: "POST",
-      body: JSON.stringify({ day, time, minutes, barberId: props.barberId, serviceId: serviceId || null, name, phone, note, force }),
+      body: JSON.stringify({ day, time, minutes, barberId: props.barberId, serviceId: serviceId || null, name, phone, note, force, confirmShift }),
     });
     setBusy(false);
     if (r.ok) {
       props.say("Termin upisan.");
-      props.onDone(day);
+      props.onDone(day, r.data.changes ?? []);
+      return;
+    }
+    if (r.data.code === "shift") {
+      setConflict(null);
+      setShift({ changes: r.data.changes ?? [], hours: r.data.hours, force });
       return;
     }
     if (r.data.code === "overlap") {
@@ -556,7 +572,7 @@ function BookingForm(props: {
         <label className="field">
           <span className="label">Trajanje</span>
           <select className="input" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
-            {[15, 20, 30, 45, 60, 90, 120].map((m) => (
+            {[15, 20, 30, 40, 45, 60, 90, 120].map((m) => (
               <option key={m} value={m}>
                 {m} min
               </option>
@@ -594,7 +610,17 @@ function BookingForm(props: {
         <input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
       </label>
       {err && <div className="err">{err}</div>}
-      {conflict ? (
+      {shift ? (
+        <>
+          <ShiftPreview changes={shift.changes} hours={shift.hours} />
+          <button type="button" className="btn" onClick={() => submit(shift.force, true)} disabled={busy}>
+            {busy ? "Upisujem…" : "Potvrdi i upiši"}
+          </button>
+          <button type="button" className="linkbtn" style={{ width: "100%", marginTop: 6 }} onClick={() => setShift(null)}>
+            Nazad
+          </button>
+        </>
+      ) : conflict ? (
         <div className="err">
           Preklapa se sa: {conflict}.
           <div className="row" style={{ marginTop: 10 }}>

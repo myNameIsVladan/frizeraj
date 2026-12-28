@@ -209,8 +209,13 @@ export async function purgeIfDue() {
 /* ---------- kreiranje ---------- */
 
 export type CreateResult =
-  | { ok: true; booking: Booking }
+  | { ok: true; booking: Booking; shift?: Shift }
+  | { ok: false; code: "shift"; shift: Shift; conflicts?: undefined }
+  | { ok: false; code: "long"; conflicts?: undefined }
   | { ok: false; code: "taken" | "closed" | "overlap" | "limit" | "blocked" | "unverified" | "barber" | "service"; conflicts?: Booking[] };
+
+/** Javno zakazivanje nikad ne pomjera druge termine. */
+type WebResult = Exclude<CreateResult, { code: "shift" | "long" }>;
 
 export async function createWebBooking(input: {
   day: string;
@@ -219,7 +224,7 @@ export async function createWebBooking(input: {
   serviceId?: string | null;
   note: string | null;
   customer: Customer;
-}): Promise<CreateResult> {
+}): Promise<WebResult> {
   const { customer } = input;
   if (customer.blocked) return { ok: false, code: "blocked" };
   if (!customer.email_verified) return { ok: false, code: "unverified" };
@@ -271,6 +276,7 @@ export async function createAdminBooking(
     note: string | null;
   },
   force: boolean,
+  confirmShift = false,
 ): Promise<CreateResult> {
   const settings = await store().getSettings();
   const tz = settings.timezone;
@@ -281,8 +287,12 @@ export async function createAdminBooking(
   const override = service ? (await store().getBarberServices(barber.id)).find((o) => o.service_id === service.id) : null;
   const startsAt = zonedToUtc(input.day, input.time, tz);
   const endsAt = new Date(startsAt.getTime() + input.minutes * 60000);
-  const existing = await store().getBookings(startsAt.toISOString(), endsAt.toISOString(), { barberId: barber.id });
-  const conflicts = overlaps(startsAt, endsAt, existing);
+  // termin duži od uobičajenog pomjera kasnije za razliku; preklapanje se gleda samo za uobičajeni dio
+  const usual = barber.slot_minutes ?? settings.slot_minutes;
+  const shifts = input.minutes > usual && endsAt.getTime() > Date.now();
+  const usualEnd = shifts ? new Date(startsAt.getTime() + usual * 60000) : endsAt;
+  const existing = await store().getBookings(startsAt.toISOString(), usualEnd.toISOString(), { barberId: barber.id });
+  const conflicts = overlaps(startsAt, usualEnd, existing);
   if (conflicts.length && !force) return { ok: false, code: "overlap", conflicts };
   const nb: NewBooking = {
     barber_id: barber.id,
@@ -296,7 +306,21 @@ export async function createAdminBooking(
     note: input.note,
     source: "admin",
   };
-  return { ok: true, booking: await store().createBooking(nb) };
+  let shift: Shift | undefined;
+  let note: string | null = null;
+  if (shifts) {
+    const d = await loadDay(input.day, barber.id);
+    note = d.override?.note ?? null;
+    const virtual = { id: "novi", starts_at: nb.starts_at, ends_at: usualEnd.toISOString() };
+    const plan = planShift(d, [...d.bookings, virtual], input.day, virtual.id, input.minutes, tz);
+    if (!plan) return { ok: false, code: "long" };
+    if (plan.changes.length || plan.hours) {
+      if (!confirmShift) return { ok: false, code: "shift", shift: plan };
+      shift = plan;
+      await applyShift(barber.id, input.day, note, plan);
+    }
+  }
+  return { ok: true, booking: await store().createBooking(nb), shift };
 }
 
 /* ---------- otkazivanje ---------- */
@@ -379,8 +403,7 @@ export type ExtendResult =
       ok: true;
       booking: Booking;
       changes: ExtendChange[];
-      /** Periodi rada prije i poslije; null kad se ne mijenjaju. */
-      hours: { before: { start: string; end: string }[]; after: { start: string; end: string }[] } | null;
+      hours: Shift["hours"];
       tz: string;
     }
   | { ok: false; code: "notfound" | "past" | "long" };
@@ -397,28 +420,53 @@ export async function extendBooking(id: string, minutes: number, preview: boolea
   const tz = (await s.getSettings()).timezone;
   const day = zonedParts(new Date(b.starts_at), tz).day;
   const d = await loadDay(day, b.barber_id);
-  const zero = zonedToUtc(day, "00:00", tz).getTime();
-  const span = (x: Booking): Span => ({ id: x.id, start: (Date.parse(x.starts_at) - zero) / 60000, end: (Date.parse(x.ends_at) - zero) / 60000 });
-  const plan = planExtension(d.bookings.map(span), d.windows ?? [], id, minutes);
+  const plan = planShift(d, d.bookings, day, id, minutes, tz);
   if (!plan) return { ok: false, code: "long" };
+  const newEnd = new Date(Date.parse(b.starts_at) + minutes * 60000).toISOString();
+  const shift = { changes: plan.changes, hours: plan.hours };
+  if (preview) return { ok: true, booking: { ...b, ends_at: newEnd }, ...shift, tz };
 
-  const at = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60000).toISOString();
-  const changes: ExtendChange[] = plan.shifted.map((x) => {
+  await applyShift(b.barber_id, day, d.override?.note ?? null, shift);
+  const done = (await s.setBookingEnd(id, newEnd)) ?? b;
+  return { ok: true, booking: done, ...shift, tz };
+}
+
+export type Shift = {
+  changes: ExtendChange[];
+  /** Periodi rada prije i poslije; null kad se ne mijenjaju. */
+  hours: { before: { start: string; end: string }[]; after: { start: string; end: string }[] } | null;
+};
+
+/** Ko se pomjera i kako se mijenja radno vrijeme kad termin `id` iz spiska traje `minutes`. */
+function planShift(
+  d: Awaited<ReturnType<typeof loadDay>>,
+  bookings: Pick<Booking, "id" | "starts_at" | "ends_at">[],
+  day: string,
+  id: string,
+  minutes: number,
+  tz: string,
+): Shift | null {
+  const zero = zonedToUtc(day, "00:00", tz).getTime();
+  const span = (x: (typeof bookings)[number]): Span => ({ id: x.id, start: (Date.parse(x.starts_at) - zero) / 60000, end: (Date.parse(x.ends_at) - zero) / 60000 });
+  const plan = planExtension(bookings.map(span), d.windows ?? [], id, minutes);
+  if (!plan) return null;
+  const changes = plan.shifted.map((x) => {
     const cur = d.bookings.find((y) => y.id === x.id)!;
-    return { booking: cur, from: cur.starts_at, to: at(cur.starts_at, plan.delta) };
+    return { booking: cur, from: cur.starts_at, to: new Date(Date.parse(cur.starts_at) + plan.delta * 60000).toISOString() };
   });
-  const hours = plan.windows ? { before: d.windows!, after: plan.windows } : null;
-  const newEnd = at(b.starts_at, minutes);
-  if (preview) return { ok: true, booking: { ...b, ends_at: newEnd }, changes: changes.reverse(), hours, tz };
+  // za prikaz po redu; upis ide obrnuto
+  return { changes: changes.reverse(), hours: plan.windows ? { before: d.windows!, after: plan.windows } : null };
+}
 
-  if (hours) await s.saveOverride(b.barber_id, { day, is_closed: false, windows: hours.after, note: d.override?.note ?? null });
+async function applyShift(barberId: string, day: string, note: string | null, shift: Shift) {
+  const s = store();
+  if (shift.hours) await s.saveOverride(barberId, { day, is_closed: false, windows: shift.hours.after, note });
   // od posljednjeg ka prvom, da dva termina ni na tren ne počinju u isto vrijeme
-  for (const c of changes) {
-    const moved = await s.moveBooking(c.booking.id, c.to, at(c.booking.ends_at, plan.delta));
+  for (const c of [...shift.changes].reverse()) {
+    const length = Date.parse(c.booking.ends_at) - Date.parse(c.booking.starts_at);
+    const moved = await s.moveBooking(c.booking.id, c.to, new Date(Date.parse(c.to) + length).toISOString());
     if (moved) c.booking = moved;
   }
-  const done = (await s.setBookingEnd(id, newEnd)) ?? b;
-  return { ok: true, booking: done, changes: changes.reverse(), hours, tz };
 }
 
 /** Posle pomjeranja ažuriraj događaj u Google kalendaru. */

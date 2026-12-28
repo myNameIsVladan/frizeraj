@@ -56,6 +56,8 @@ export const adminBookingSchema = z.object({
   day,
   time,
   minutes: z.coerce.number().int().min(5).max(480),
+  /** Peja je vidio ko se pomjera i potvrdio. */
+  confirmShift: z.boolean().optional(),
   barberId: optId,
   serviceId: optId,
   name: z.string().transform(clean).pipe(z.string().min(2, "Upiši ime.").max(80)),
